@@ -14,6 +14,8 @@ from sqlalchemy.orm import Session
 from ..db import from_ms, to_ms, utcnow
 from ..models import Alert, DetectionRule, Device, Event, TelemetrySample
 from .common import SEV_RANK, metric_def, with_unit
+from .forecast import BUCKETS, about, project
+from . import notify
 from .incidents import active_incident, attach_event, correlate
 
 EVENT_CLEAR = timedelta(minutes=5)
@@ -24,7 +26,9 @@ KINDS = {
     "heartbeat": "Missing heartbeat",
     "repeated_error": "Repeated errors",
     "alarm_pattern": "Alarm pattern",
+    "forecast": "Early warning",
 }
+_last_forecast: dict[tuple[str, str], datetime] = {}
 
 
 def validate_params(kind: str, p: dict) -> dict:
@@ -44,6 +48,15 @@ def validate_params(kind: str, p: dict) -> dict:
         out["clear_value"] = num("clear_value", out["value"])
         if (out["clear_value"] > out["value"]) if out["op"] == ">" else (out["clear_value"] < out["value"]):
             raise ValueError("clear_value must be on the normal side of the limit")
+        return out
+    if kind == "forecast":
+        if not p.get("metric") or p.get("op") not in (">", "<"):
+            raise ValueError("Choose a metric and a direction")
+        out = {"metric": p["metric"], "op": p["op"], "value": num("value"), "window_s": num("window_s", 600, 60),
+               "horizon_s": num("horizon_s", 3600, 60), "min_change": num("min_change", 0, 0),
+               "warmup_s": num("warmup_s", 900, 0)}
+        if out["window_s"] > 86400:
+            raise ValueError("The trend can cover at most 24 hours")
         return out
     if kind == "rate_of_change":
         if not p.get("metric"):
@@ -171,6 +184,64 @@ def _rate(s: Session, rule: DetectionRule, d: Device, now: datetime) -> None:
         _clear(s, rule, d, now)
 
 
+def _warming_up(s: Session, d: Device, now_ms: int, warmup_s: float) -> bool:
+    """A machine that is stopped, or has just started, heats and loads up on its own. That is not a fault."""
+    states = [m["metric"] for m in d.metrics if m.get("role") == "state"]
+    return bool(states and warmup_s) and s.scalar(select(TelemetrySample.ts).where(
+        TelemetrySample.device_id == d.id, TelemetrySample.metric.in_(states), TelemetrySample.value < 0.5,
+        TelemetrySample.ts >= now_ms - int(warmup_s * 1000), TelemetrySample.ts <= now_ms).limit(1)) is not None
+
+
+def _forecast(s: Session, rule: DetectionRule, d: Device, now: datetime) -> None:
+    p, m = rule.params, metric_def(d, rule.params["metric"])
+    if not any(x["metric"] == p["metric"] for x in d.metrics):
+        return
+    # A long trend barely moves between two passes, so it is not worked out every time.
+    key, step = (rule.id, d.id), max(1000, int(p["window_s"] * 1000 / BUCKETS))
+    if key in _last_forecast and abs((now - _last_forecast[key]).total_seconds()) * 2000 < step:
+        return
+    _last_forecast[key] = now
+    active = s.scalar(select(Alert).where(Alert.rule_id == rule.id, Alert.device_id == d.id, Alert.state == "active").limit(1))
+    now_ms = to_ms(now)
+    bucket = TelemetrySample.ts - TelemetrySample.ts % step
+    rows = s.execute(select(func.max(TelemetrySample.ts), func.avg(TelemetrySample.value)).where(
+        TelemetrySample.device_id == d.id, TelemetrySample.metric == p["metric"],
+        TelemetrySample.ts >= now_ms - int(p["window_s"] * 1000), TelemetrySample.ts <= now_ms)
+        .group_by(bucket).order_by(func.max(TelemetrySample.ts))).all()
+    if not rows:
+        return
+    latest = float(rows[-1][1])
+    if (latest >= p["value"]) if p["op"] == ">" else (latest <= p["value"]):
+        _end_forecast(active, "reached", now)
+        return
+    if _warming_up(s, d, now_ms, p["warmup_s"]):
+        _end_forecast(active, "stopped", now)
+        return
+    t0 = rows[0][0]
+    f = project([((t - t0) / 1000, float(v)) for t, v in rows], p["value"], p["op"], p["window_s"], p["horizon_s"],
+                p["min_change"], holding=active is not None)
+    if f is None:
+        _end_forecast(active, "eased", now)
+        return
+    per, word = (3600, "hour") if f.basis_s >= 3600 or abs(f.slope) * 60 < 0.05 else (60, "minute")
+    first = (active.observed if active else {}).get("first_eta_ms")
+    eta_ms = rows[-1][0] + int(f.eta_s * 1000)
+    summary = (f"{m['label']} is {'rising' if f.slope > 0 else 'falling'} {with_unit(abs(f.slope) * per, m['unit'])} per {word}. "
+               f"If this continues it reaches {with_unit(p['value'], m['unit'])} in {about(f.eta_s)}. Now {with_unit(f.level, m['unit'])}.")
+    alert = _raise(s, rule, d, now, now, summary,
+                   {"metric": p["metric"], "label": m["label"], "unit": m["unit"], "limit": p["value"], "op": p["op"], "level": round(f.level, 3),
+                    "level_ms": rows[-1][0], "slope_per_min": round(f.slope * 60, 5), "eta_ms": eta_ms,
+                    "first_eta_ms": first or eta_ms, "trend_from_ms": rows[-1][0] - int(f.basis_s * 1000), "fit": round(f.fit, 3), "window_s": p["window_s"]})
+    if alert and alert.detected_at == now and alert.occurrences == 1:
+        notify.emit_early_warning(s, alert, d, now)
+
+
+def _end_forecast(alert: Alert | None, outcome: str, now: datetime) -> None:
+    """Every warning records how it turned out, so its usefulness can be measured."""
+    if alert is not None:
+        alert.state, alert.cleared_at, alert.observed = "cleared", now, {**alert.observed, "outcome": outcome}
+
+
 def _heartbeat(s: Session, rule: DetectionRule, d: Device, now: datetime, watching_since: datetime) -> None:
     if d.last_seen_at is None:
         return
@@ -247,8 +318,17 @@ def run_detection(s: Session, now: datetime | None = None, watching_since: datet
                 _threshold(s, rule, d, now)
             elif fresh and rule.kind == "rate_of_change":
                 _rate(s, rule, d, now)
+            elif fresh and rule.kind == "forecast":
+                _forecast(s, rule, d, now)
     handled = _events(s, rules, now, org_id)
     # Event-driven alerts have no "back to normal" signal, so they clear once the events stop.
     s.execute(update(Alert).where(Alert.state == "active", Alert.kind.in_(["alarm_pattern", "repeated_error"]),
                                   Alert.last_at < now - EVENT_CLEAR).values(state="cleared", cleared_at=now))
+    # A forecast nobody is updating (data lost, rule off, alerts suppressed) must not keep counting down.
+    q = select(Alert).where(Alert.state == "active", Alert.kind == "forecast", Alert.last_at < now - timedelta(minutes=1))
+    if org_id:
+        q = q.where(Alert.org_id == org_id)
+    for a in s.scalars(q):
+        if (now - a.last_at).total_seconds() > 60 + a.observed.get("window_s", 0) / BUCKETS:
+            _end_forecast(a, "not_watched", now)
     return handled

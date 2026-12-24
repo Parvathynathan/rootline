@@ -70,10 +70,13 @@ export interface ReportContent {
 export interface ReportDetail extends Report { content: ReportContent; current_verification: string; deliveries: Delivery[] }
 export interface Delivery { id: string; channel: string; target: string; status: "pending" | "retrying" | "delivered" | "failed"; attempts: number; detail: string; next_attempt_at: string | null; delivered_at: string | null; read_at: string | null; created_at: string; notification: { id: string; trigger: string; severity: Severity; title: string; body: string; link: string; incident_id: string | null; rule_name: string; created_at: string } }
 
+/** What an alert of kind "forecast" observed. */
+export interface Forecast { metric: string; label: string; unit: string; limit: number; op: ">" | "<"; level: number; level_ms: number; slope_per_min: number; eta_ms: number; first_eta_ms: number; trend_from_ms: number; outcome?: "reached" | "eased" | "stopped" | "not_watched" }
 export interface Overview {
   generated_at: string; collector: { alive: boolean; beat_at: string | null };
   devices: Record<DeviceStatus | "total", number>; attention: Device[]; fleet: Device[];
   alerts: { active: number; by_severity: Record<Severity, number>; items: Alert[] };
+  early_warnings: { items: Alert[]; past: { total: number; reached: number; eased: number; median_lead_s: number | null } };
   incidents: { open: number; unacknowledged: number; critical: number; items: Incident[]; recent: Incident[] };
   events_by_hour: { ts: string; warning: number; error: number; critical: number }[];
   investigations: Investigation[]; reports: Report[]; deliveries: Delivery[];

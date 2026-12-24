@@ -47,7 +47,8 @@ def find_anchor(s: Session, inv: Investigation) -> tuple[datetime, str]:
         worst = max(SEV_RANK[e.severity] for e in events)
         first = next(e for e in events if SEV_RANK[e.severity] == worst)
         return first.ts, f"{first.code or first.message[:60]}"
-    alert = s.scalar(select(Alert).where(Alert.device_id == inv.device_id, Alert.started_at >= inv.window_start,
+    # An early warning says something may happen; the moment it did happen is a better reference.
+    alert = s.scalar(select(Alert).where(Alert.device_id == inv.device_id, Alert.kind != "forecast", Alert.started_at >= inv.window_start,
                                          Alert.started_at <= inv.window_end).order_by(Alert.started_at).limit(1))
     if alert:
         return alert.started_at, alert.rule_name

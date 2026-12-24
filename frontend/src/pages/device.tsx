@@ -2,8 +2,8 @@ import { useState } from "react";
 import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, qs, useAction, useApi } from "../lib/api";
 import { useSession } from "../lib/session";
-import { between, cap, hm, reading, stamp } from "../lib/format";
-import type { DeviceDetail, EventRow, Page, Rule, Telemetry } from "../lib/types";
+import { between, cap, hm, reading, stamp, unit, untilLimit } from "../lib/format";
+import type { Forecast, DeviceDetail, EventRow, Page, Rule, Telemetry } from "../lib/types";
 import { HoverSync, TimeSeries } from "../components/chart";
 import { RangePicker, useRange } from "../components/range";
 import { Ago, At, Confirm, Empty, Note, PageHead, Pager, Panel, Query, SimTag, Status, toast } from "../components/ui";
@@ -44,6 +44,8 @@ export default function DevicePage() {
   </>; }}</Query>;
 }
 
+const forecastLine = (f?: Forecast) => f && { from: [f.level_ms, f.level] as [number, number], to: [f.eta_ms, f.limit] as [number, number] };
+
 function TelemetryTab({ d }: { d: DeviceDetail }) {
   const [range, setRange] = useRange("1h");
   const [sp] = useSearchParams();
@@ -52,9 +54,12 @@ function TelemetryTab({ d }: { d: DeviceDetail }) {
   const rules = useApi<Rule[]>("/rules");
   const focus = sp.get("metric");
   const metrics = [...d.metrics].sort((a, b) => +(b.metric === focus) - +(a.metric === focus) || +(a.role === "state") - +(b.role === "state"));
+  const warnings = range.live ? d.alerts.filter((a) => a.kind === "forecast" && a.state === "active").map((a) => a.observed as unknown as Forecast) : [];
+  // Leave room on the right for where the reading is heading, but never more than the history shown.
+  const until = (t: Telemetry) => Math.max(t.end, ...warnings.map((f) => Math.min(f.eta_ms + (t.end - t.start) * 0.03, t.end + (t.end - t.start) * 0.5)));
   const marks = (ev.data?.items ?? []).map((e) => ({ t: +new Date(e.ts), severity: e.severity, label: e.message }));
   return <div className="cols side-r"><Panel title="Readings" actions={<RangePicker range={range} onChange={setRange} />} pad>
-    <Query q={q} rows={8}>{(t) => <div className={q.isPlaceholderData && !range.live ? "fetching" : ""}><HoverSync><div className="charts" style={{ gridTemplateColumns: "minmax(0,1fr)" }}>{metrics.map((m) => <TimeSeries key={m.metric} title={m.label} unit={m.role === "state" ? "" : m.unit} state={m.role === "state"} points={t.series[m.metric] ?? []} start={t.start} end={t.end} step={t.step_ms} limits={limitsFor(d, m.metric, rules.data ?? [])} marks={marks} />)}</div></HoverSync>
+    <Query q={q} rows={8}>{(t) => <div className={q.isPlaceholderData && !range.live ? "fetching" : ""}>{warnings.map((f) => <div key={f.metric} style={{ marginBottom: 12 }}><Note tone="warn"><b>Early warning.</b> {f.label} is at {unit(f.level, f.unit)} and {f.slope_per_min > 0 ? "rising" : "falling"}. If this continues it reaches {unit(f.limit, f.unit)} {untilLimit(f.eta_ms)}. The dotted line shows where it is heading.</Note></div>)}<HoverSync><div className="charts" style={{ gridTemplateColumns: "minmax(0,1fr)" }}>{metrics.map((m) => <TimeSeries key={m.metric} title={m.label} unit={m.role === "state" ? "" : m.unit} state={m.role === "state"} points={t.series[m.metric] ?? []} start={t.start} end={until(t)} forecast={forecastLine(warnings.find((f) => f.metric === m.metric))} step={t.step_ms} limits={limitsFor(d, m.metric, rules.data ?? [])} marks={marks} />)}</div></HoverSync>
       {!d.metrics.length && <Empty title="No metrics defined">Edit the device to map the readings it sends.</Empty>}{marks.length > 0 && <p className="muted small" style={{ marginTop: 12 }}>Diamonds mark warnings and errors in the device's log. The shaded band spans the lowest and highest reading in each interval.</p>}</div>}</Query></Panel>
     <div className="stack"><Panel title="Latest readings"><dl className="kv" style={{ padding: 16 }}>{d.metrics.map((m) => <FragmentKV key={m.metric} k={m.label} v={d.last_values[m.metric] ? <><b className="num" style={{ fontWeight: 640 }}>{reading(d.last_values[m.metric].v, m)}</b> <span className="muted small"><Ago t={new Date(d.last_values[m.metric].ts).toISOString()} /></span></> : <span className="muted">None received</span>} />)}</dl></Panel><Identity d={d} /></div></div>;
 }

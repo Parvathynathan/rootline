@@ -78,6 +78,8 @@ SCENARIOS: dict[str, Scenario] = {s.id: s for s in [
              http_503=(90, 130)),
     Scenario("compressor-comms-loss", "Compressor C-301 stops answering", "C-301",
              "The Modbus unit stops responding while the rest of the network stays up.", 0, 240, silent=(0, 240)),
+    Scenario("compressor-cooler-fouling", "Compressor C-301 slowly overheats", "C-301",
+             "The oil cooler clogs. Oil temperature creeps up for several minutes with no alarm from the machine itself.", 410, 620),
     Scenario("pump-bad-payload", "Pump P-118 sends malformed data", "P-118",
              "The gateway publishes invalid JSON for a minute. Readings are rejected and logged.", 0, 60, bad_payload=(0, 60)),
 ]}
@@ -112,6 +114,8 @@ def value(device: str, metric: str, t: float, active: dict[str, float] | None = 
         elif sid == "pump-suction-loss":
             k = _ramp(e, 10, 85) * (1 - _ramp(e, 330, 355))
             v += {"flow": -56, "discharge_pressure": -2.3, "vibration": 4.6, "current": -4.0}[metric] * k
+        elif sid == "compressor-cooler-fouling" and metric == "oil_temperature":
+            v += 26 * min(1.0, e / 480) * (1 - _ramp(e, 560, 620))
         elif sid == "app-memory-exhaustion":
             k = _ramp(e, 0, 90) if e < 90 else 0
             v += {"memory": 1380, "latency_p95": 1450, "error_rate": 17, "requests": -70}[metric] * (k if metric == "memory" else k * k)

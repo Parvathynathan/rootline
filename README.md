@@ -22,6 +22,8 @@ To watch the whole flow: open **Devices & Systems**, add a device on *Packing li
 
 The demonstration's equipment is simulated, but nothing downstream of it is. The simulator is a real OPC UA server, MQTT broker, Modbus server and HTTP service, and the platform reads them over the network the way it would read a plant. Simulated sources are labelled throughout. HOST-01 is the actual machine you are running on. The three past incidents were made by replaying scenarios through the same pipeline.
 
+To see an early warning, press **Trigger a failure** and pick *Compressor C-301 slowly overheats*. The oil temperature creeps up with no alarm from the machine. A warning with an estimated time appears about two minutes later, roughly five minutes before the limit. Press **Reset equipment** to see it end, or wait and it becomes part of the incident.
+
 ## How it works
 
 ```
@@ -46,6 +48,8 @@ site ── edge gateway ─────┘   validate   rules     group       e
 **The front-page clip** is a recording of the real application. After changing the interface, start the demonstration with `./dev.sh --reset`, wait a minute, run `node e2e/record-clip.cjs` and rebuild the web client.
 
 **Detection does not use AI.** Rules give the same answer every time on the same data. AI explains an incident after it opens.
+
+**Early warnings** (`services/forecast.py`) are rules too, with no AI. They find where a change began, follow it to the limit and give an estimated time. They stay quiet when a reading is steady, is levelling off short of the limit, or belongs to a machine that has just started. Every warning records whether the limit was then reached. They suit changes that take minutes to days. A sudden failure gives no trend to follow, and the normal limits and alarms catch it. A workspace created before this feature gets them from **Monitoring > Detection rules > Add early warnings**.
 
 **What the AI may do.** It receives a bounded JSON document of evidence already collected and measured, and returns a structured answer. It has no tools, database access or route to equipment. Before anything is shown, every claim must cite evidence that exists and every number must match it. Claims that fail are removed, and the count is kept with the investigation. If the model errors, times out or answers badly, the built-in rules write the report and it says so. Log text is passed as quoted data, never as instructions.
 
@@ -87,12 +91,13 @@ Set `TEST_DATABASE_URL` to run the same tests on PostgreSQL. **The tests drop an
 npm install --no-save playwright && npx playwright install chromium && node e2e/flow.cjs
 ```
 
-`node e2e/controls.cjs` clicks through the remaining forms and controls, by role and on a phone-sized screen.
+`node e2e/controls.cjs` clicks through the remaining forms and controls, by role and on a phone-sized screen. `node e2e/early-warning.cjs` follows a slow failure from warning to incident in about eight minutes.
 
 ## Limits to know about
 
 - **No physical equipment has been connected yet.** Connectors are tested against real protocol servers, all simulated. Commission each one on site before relying on it.
 - **No live language model has been used in testing.** Ollama and OpenAI-compatible providers are tested against stand-in servers, including timeouts and bad answers. The Anthropic provider has not been exercised at all.
+- Early warnings have been measured only on simulated readings. Real equipment is noisier and loads change, so review the past warnings before relying on them. A device with no running signal can give a false one while it warms up.
 - This supplements protective relays, interlocks and safety systems. It does not replace any of them.
 - "Delivered" for email means the mail server accepted it, not that anyone received it.
 - One worker runs at a time. A standby takes over through a PostgreSQL lock. SQLite is for a single process only.

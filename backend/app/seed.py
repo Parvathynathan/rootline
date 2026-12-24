@@ -43,6 +43,22 @@ def _m(metric, label, unit, source, role=None):
     return {**out, "role": role} if role else out
 
 
+def early_warnings(org_id: str) -> list[DetectionRule]:
+    def r(name, device_type, metric, op, limit, window=600, horizon=3600):
+        return DetectionRule(org_id=org_id, name=name, kind="forecast", severity="warning", device_type=device_type, cooldown_s=600,
+                             params=validate_params("forecast", {"metric": metric, "op": op, "value": limit, "window_s": window, "horizon_s": horizon}))
+    return [r("Winding temperature heading for its limit", "motor", "winding_temperature", ">", 78),
+            r("Motor vibration heading for its limit", "motor", "vibration", ">", 5),
+            r("Pump flow heading for its minimum", "pump", "flow", "<", 75),
+            r("Compressor oil temperature heading for its limit", "compressor", "oil_temperature", ">", 95),
+            r("Host disk filling up", "host", "disk", ">", 92, 21600, 86400)]
+
+
+def early_warning_notice(org_id: str) -> NotificationRule:
+    return NotificationRule(org_id=org_id, name="Early warnings", triggers=["early_warning"], min_severity="warning",
+                            roles=["operator", "engineer", "admin"], channel_ids=[], escalate_roles=[], escalate_channel_ids=[])
+
+
 def default_rules(org_id: str) -> list[DetectionRule]:
     def r(name, kind, severity, params, device_type=None, opens=False, title="", cooldown=60):
         return DetectionRule(org_id=org_id, name=name, kind=kind, severity=severity, params=validate_params(kind, params),
@@ -58,6 +74,7 @@ def default_rules(org_id: str) -> list[DetectionRule]:
         r("Repeated application errors", "repeated_error", "high", {"count": 5, "window_s": 300, "min_severity": "error"}, "application", True, "{device} is returning repeated errors"),
         r("Latency above its baseline", "rate_of_change", "warning", {"metric": "latency_p95", "window_s": 20, "baseline_s": 600, "change_pct": 80, "min_change": 60, "direction": "up"}, "application"),
         r("Host disk nearly full", "threshold", "high", {"metric": "disk", "op": ">", "value": 92, "clear_value": 90, "duration_s": 60}, "host", True, "{device} disk is nearly full"),
+        *early_warnings(org_id),
         r("Device stopped reporting", "heartbeat", "high", {}, None, True, "{device} stopped reporting"),
     ]
 
@@ -207,7 +224,8 @@ def seed_demo(history_hours: float = 24) -> dict:
         s.add_all([
             NotificationRule(org_id=org.id, name="Operations: high and critical", triggers=["incident_opened", "incident_severity_raised", "report_ready", "investigation_failed"],
                              min_severity="high", roles=["operator", "engineer", "admin"], channel_ids=[], escalate_after_min=15, escalate_roles=["admin"], escalate_channel_ids=[]),
-            NotificationRule(org_id=org.id, name="Status changes", triggers=["incident_acknowledged", "incident_resolved"], min_severity="high", roles=["engineer", "admin"], channel_ids=[], escalate_roles=[], escalate_channel_ids=[])])
+            NotificationRule(org_id=org.id, name="Status changes", triggers=["incident_acknowledged", "incident_resolved"], min_severity="high", roles=["engineer", "admin"], channel_ids=[], escalate_roles=[], escalate_channel_ids=[]),
+            early_warning_notice(org.id)])
         org_id, beat_id = org.id, beat.id
 
     now = utcnow().replace(microsecond=0)
@@ -248,7 +266,7 @@ def create_admin(email: str, org_name: str) -> None:
         s.add(org)
         s.flush()
         u = _user(s, email.lower(), email.split("@")[0], password)
-        s.add_all([Membership(org_id=org.id, user_id=u.id, role="admin"), Site(org_id=org.id, name="Main site"), *default_rules(org.id),
+        s.add_all([Membership(org_id=org.id, user_id=u.id, role="admin"), Site(org_id=org.id, name="Main site"), *default_rules(org.id), early_warning_notice(org.id),
                    NotificationRule(org_id=org.id, name="High and critical incidents", triggers=["incident_opened", "incident_severity_raised", "report_ready"],
                                     min_severity="high", roles=["operator", "engineer", "admin"], channel_ids=[], escalate_roles=[], escalate_channel_ids=[])])
     print(f"Created {org_name} with admin {email}.")

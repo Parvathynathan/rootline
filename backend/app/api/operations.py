@@ -11,7 +11,7 @@ from sqlalchemy import String, case, cast, func, select
 from ..config import get_settings
 from ..db import utcnow
 from ..models import (EVENT_SEVERITIES, SEVERITIES, Alert, Delivery, DetectionRule, Device, Event, Incident, IncidentActivity,
-                      IncidentEvidence, Investigation, InvestigationEvidence, Membership, Notification, Report, User)
+                      IncidentEvidence, Investigation, InvestigationEvidence, Membership, Notification, NotificationRule, Report, User)
 from ..services import detection, incidents, notify, reports
 from ..services.common import audit
 from . import serialize as z
@@ -41,6 +41,18 @@ def incident_refs(ctx: Ctx, ids) -> dict[str, str]:
 def user_names(ctx: Ctx) -> dict[str, str]:
     return dict(ctx.s.execute(select(User.id, User.name).join(Membership, Membership.user_id == User.id)
                               .where(Membership.org_id == ctx.org_id)).all())
+
+
+# ---------------------------------------------------------------- early warnings
+def early_warning_summary(s, ids: list[str], devices: dict, refs: dict, now: datetime) -> dict:
+    """Warnings running now, soonest first, and how the last 30 days of them turned out."""
+    rows = s.scalars(select(Alert).where(Alert.device_id.in_(ids), Alert.kind == "forecast",
+                                         Alert.detected_at >= now - timedelta(days=30))).all()
+    ended = [a for a in rows if a.state != "active"]
+    lead = sorted((a.cleared_at - a.detected_at).total_seconds() for a in ended if a.observed.get("outcome") == "reached")
+    return {"items": [z.alert(a, devices, refs) for a in sorted((a for a in rows if a.state == "active"), key=lambda a: a.observed["eta_ms"])],
+            "past": {"total": len(ended), "reached": len(lead), "eased": sum(a.observed.get("outcome") == "eased" for a in ended),
+                     "median_lead_s": round(lead[len(lead) // 2]) if lead else None}}
 
 
 # ---------------------------------------------------------------- overview
@@ -80,6 +92,7 @@ def overview(ctx: Viewer, site_id: str | None = None):
         "fleet": views,
         "alerts": {"active": len(alerts), "by_severity": {k: sum(a.severity == k for a in alerts) for k in SEVERITIES},
                    "items": [z.alert(a, devices, refs) for a in alerts[:8]]},
+        "early_warnings": early_warning_summary(s, ids, devices, refs, now),
         "incidents": {"open": len(open_inc), "unacknowledged": sum(i.status == "open" for i in open_inc),
                       "critical": sum(i.severity == "critical" for i in open_inc),
                       "items": [z.incident(i, names) for i in open_inc[:8]], "recent": [z.incident(i, names) for i in recent]},
@@ -216,6 +229,36 @@ def update_rule(rid: str, body: RuleIn, ctx: Engineer):
     audit(ctx.s, ctx.org_id, ctx.user, "rule.updated", "rule", r.id, r.name, {"before": before})
     ctx.s.commit()
     return {"ok": True}
+
+
+@router.post("/rules/early-warnings", status_code=201)
+def add_early_warnings(ctx: Engineer):
+    """One early warning for every fixed limit that lacks one, and a rule to notify people about them."""
+    rows = ctx.s.scalars(select(DetectionRule).where(DetectionRule.org_id == ctx.org_id)).all()
+    key = lambda r: (r.device_id, r.device_type, r.params["metric"], r.params["op"], r.params["value"])  # noqa: E731
+    have, added = {key(r) for r in rows if r.kind == "forecast"}, []
+    for r in rows:
+        if r.kind != "threshold" or not r.enabled or key(r) in have:
+            continue
+        have.add(key(r))
+        slow = r.params["metric"] == "disk"  # a disk fills over hours, not minutes
+        new = DetectionRule(org_id=ctx.org_id, name=f"Early warning: {r.name}"[:160], kind="forecast", severity="warning", device_id=r.device_id,
+                            device_type=r.device_type, cooldown_s=600, params=detection.validate_params("forecast", {
+                                **{k: r.params[k] for k in ("metric", "op", "value")},
+                                "window_s": 21600 if slow else 600, "horizon_s": 86400 if slow else 3600}))
+        ctx.s.add(new)
+        ctx.s.flush()
+        audit(ctx.s, ctx.org_id, ctx.user, "rule.created", "rule", new.id, new.name)
+        added.append(new.name)
+    notices = ctx.s.scalars(select(NotificationRule).where(NotificationRule.org_id == ctx.org_id)).all()
+    if added and not any("early_warning" in n.triggers for n in notices):
+        n = NotificationRule(org_id=ctx.org_id, name="Early warnings", triggers=["early_warning"], min_severity="warning",
+                             roles=["operator", "engineer", "admin"], channel_ids=[], escalate_roles=[], escalate_channel_ids=[])
+        ctx.s.add(n)
+        ctx.s.flush()
+        audit(ctx.s, ctx.org_id, ctx.user, "notification_rule.created", "notification_rule", n.id, n.name)
+    ctx.s.commit()
+    return {"added": added}
 
 
 class Mute(BaseModel):

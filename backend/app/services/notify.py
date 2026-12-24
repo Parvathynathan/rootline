@@ -9,6 +9,7 @@ import smtplib
 import socket
 import ssl
 import time
+from dataclasses import dataclass
 from datetime import datetime, timedelta
 from email.message import EmailMessage
 from urllib.parse import urlparse
@@ -19,7 +20,7 @@ from sqlalchemy.orm import Session
 
 from ..config import get_settings
 from ..db import utcnow
-from ..models import (Delivery, Incident, Membership, Notification, NotificationChannel, NotificationRule,
+from ..models import (Alert, Delivery, Device, Incident, Membership, Notification, NotificationChannel, NotificationRule,
                       Organization)
 from ..security import decrypt_json
 from .common import SEV_RANK
@@ -31,6 +32,7 @@ TRIGGERS = {
     "investigation_failed": "Investigation failed",
     "incident_acknowledged": "Incident acknowledged",
     "incident_resolved": "Incident resolved",
+    "early_warning": "Early warning: a reading is heading for its limit",
 }
 BACKOFF_S = [30, 120, 600, 1800]  # after attempts 1 to 4; the fifth failure is final
 MAX_ATTEMPTS = len(BACKOFF_S) + 1
@@ -40,7 +42,7 @@ class PermanentError(Exception):
     """Retrying cannot help."""
 
 
-def _matches(rule: NotificationRule, incident: Incident, trigger: str | None) -> bool:
+def _matches(rule: NotificationRule, incident: Incident | Subject, trigger: str | None) -> bool:
     return (rule.enabled and (trigger is None or trigger in rule.triggers)
             and SEV_RANK[incident.severity] >= SEV_RANK[rule.min_severity]
             and (not rule.site_id or rule.site_id == incident.device.site_id)
@@ -48,7 +50,25 @@ def _matches(rule: NotificationRule, incident: Incident, trigger: str | None) ->
             and (not rule.incident_kind or rule.incident_kind == incident.kind))
 
 
-def _send(s: Session, incident: Incident, trigger: str, title: str, body: str, rule_name: str, roles: set[str],
+@dataclass
+class Subject:
+    """What a notification is about when there is no incident yet. Has the incident fields that routing reads."""
+    org_id: str
+    severity: str
+    kind: str
+    device_id: str
+    device: Device
+    id: None = None
+    owner_id: None = None
+
+
+def emit_early_warning(s: Session, alert: Alert, device: Device, now: datetime) -> Notification | None:
+    return emit(s, alert.org_id, "early_warning", now=now, link=f"/app/devices/{device.id}?metric={alert.observed['metric']}",
+                incident=Subject(alert.org_id, alert.severity, alert.kind, device.id, device),
+                title=f"Early warning: {device.external_id} {alert.observed['label'].lower()}", body=alert.summary)
+
+
+def _send(s: Session, incident: Incident | Subject, trigger: str, title: str, body: str, rule_name: str, roles: set[str],
           channel_ids: set[str], now: datetime, link: str = "") -> Notification | None:
     members = [m for m in s.scalars(select(Membership).where(Membership.org_id == incident.org_id)) if m.role in roles]
     if incident.owner_id:
@@ -78,7 +98,7 @@ def _send(s: Session, incident: Incident, trigger: str, title: str, body: str, r
     return n
 
 
-def emit(s: Session, org_id: str, trigger: str, *, incident: Incident, title: str, body: str, link: str = "",
+def emit(s: Session, org_id: str, trigger: str, *, incident: Incident | Subject, title: str, body: str, link: str = "",
          now: datetime | None = None) -> Notification | None:
     rules = [r for r in s.scalars(select(NotificationRule).where(NotificationRule.org_id == org_id))
              if _matches(r, incident, trigger)]

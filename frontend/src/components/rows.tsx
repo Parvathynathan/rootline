@@ -1,6 +1,6 @@
 import { Link, useNavigate } from "react-router";
 import type { MouseEvent, ReactNode } from "react";
-import type { Alert, Delivery, DeviceRef, EventRow, Incident, Investigation } from "../lib/types";
+import type { Forecast, Alert, Delivery, DeviceRef, EventRow, Incident, Investigation } from "../lib/types";
 import { between, KIND, stamp, VERIFICATION } from "../lib/format";
 import { Ago, At, Sev, SimTag, Status } from "./ui";
 import { EventLink } from "./event-drawer";
@@ -26,9 +26,17 @@ export function InvestigationTable({ items }: { items: Investigation[] }) {
 export const INV_LABEL: Record<string, string> = { queued: "Queued", collecting: "Collecting evidence", analyzing: "Analyzing events", reporting: "Preparing report", completed: "Completed", failed: "Failed" };
 export const InvStatus = ({ v }: { v: { status: string } }) => <Status s={["collecting", "analyzing", "reporting"].includes(v.status) ? "running" : v.status} label={INV_LABEL[v.status]} />;
 
+const OUTCOME: Record<string, string> = { eased: "The trend eased before the limit.", stopped: "The machine stopped or restarted first.", not_watched: "Readings or this rule stopped, so the forecast ended." };
+/** How an early warning turned out, once it is over. */
+export function outcome(a: Alert) {
+  const o = (a.observed as unknown as Forecast).outcome;
+  if (a.kind !== "forecast" || a.state === "active" || !o) return null;
+  return o === "reached" ? `The limit was reached ${between(a.detected_at, a.cleared_at)} after this warning.` : OUTCOME[o];
+}
+
 export function AlertTable({ items, device = true, incident = true }: { items: Alert[]; device?: boolean; incident?: boolean }) {
   return <div className="scroll"><table className="stackable"><thead><tr><th>Condition</th><th>Severity</th><th>State</th>{device && <th>Device</th>}{incident && <th>Incident</th>}<th>Started</th></tr></thead><tbody>
-    {items.map((a) => <tr key={a.id}><td><b style={{ fontWeight: 600 }}>{a.rule_name}</b><div className="muted">{a.summary}{a.occurrences > 1 && ` Seen ${a.occurrences} times.`}</div></td><td data-l="Severity"><Sev s={a.severity} /></td><td data-l="State">{a.state === "active" ? <Status s="open" label="Active" /> : <Status s="resolved" label="Cleared" />}</td>{device && <td data-l="Device"><DeviceLink d={a.device} /></td>}{incident && <td data-l="Incident" className="nowrap">{a.incident ? <Link to={`/app/incidents/${a.incident.id}`}>{a.incident.ref}</Link> : <span className="muted">None</span>}</td>}<td data-l="Started" className="nowrap"><At t={a.started_at} f={stamp} /></td></tr>)}</tbody></table></div>;
+    {items.map((a) => <tr key={a.id}><td><b style={{ fontWeight: 600 }}>{a.rule_name}</b><div className="muted">{a.summary}{a.occurrences > 1 && ` Seen ${a.occurrences} times.`}</div>{outcome(a) && <div className="small">{outcome(a)}</div>}</td><td data-l="Severity"><Sev s={a.severity} /></td><td data-l="State">{a.state === "active" ? <Status s="open" label="Active" /> : <Status s="resolved" label="Cleared" />}</td>{device && <td data-l="Device"><DeviceLink d={a.device} /></td>}{incident && <td data-l="Incident" className="nowrap">{a.incident ? <Link to={`/app/incidents/${a.incident.id}`}>{a.incident.ref}</Link> : <span className="muted">None</span>}</td>}<td data-l="Started" className="nowrap"><At t={a.started_at} f={stamp} /></td></tr>)}</tbody></table></div>;
 }
 
 export function EventTable({ items, device = true }: { items: EventRow[]; device?: boolean }) {

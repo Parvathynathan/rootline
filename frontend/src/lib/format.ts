@@ -29,5 +29,14 @@ export const ago = (t: string | number) => { const ms = Date.now() - +toDate(t);
 export const between = (a: string, b?: string | null) => span((b ? +toDate(b) : Date.now()) - +toDate(a));
 export const cap = (s: string) => (s ? s[0].toUpperCase() + s.slice(1).replaceAll("_", " ") : s);
 
-export const KIND: Record<string, string> = { threshold: "Threshold", rate_of_change: "Abnormal change", heartbeat: "Missing heartbeat", repeated_error: "Repeated errors", alarm_pattern: "Alarm pattern" };
+export const KIND: Record<string, string> = { threshold: "Threshold", rate_of_change: "Abnormal change", heartbeat: "Missing heartbeat", repeated_error: "Repeated errors", alarm_pattern: "Alarm pattern", forecast: "Early warning" };
+/** Time left until a forecast limit, rounded the way the server words it. */
+export function untilLimit(ms: number) {
+  const m = (ms - Date.now()) / 60000;
+  if (m < 0.5) return "any moment now";
+  if (m < 1.5) return "in about a minute";
+  if (m < 10) return `in about ${Math.round(m)} min`;
+  if (m < 60) return `in about ${5 * Math.round(m / 5)} min`;
+  return m < 1440 ? `in about ${Math.round(m / 30) / 2} h` : `in about ${Math.round(m / 1440)} days`;
+}
 export const VERIFICATION: Record<string, string> = { suspected: "Suspected, not verified", verified: "Verified failure", false_alarm: "False alarm" };

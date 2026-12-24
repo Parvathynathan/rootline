@@ -32,9 +32,11 @@ export function timeTicks(a: number, b: number, n: number) {
 interface Props {
   title: string; unit: string; points: Point[]; start: number; end: number; step?: number; height?: number; state?: boolean;
   limits?: { value: number; label: string }[]; marks?: Mark[]; highlight?: [number, number]; note?: ReactNode; compact?: boolean;
+  /** A straight line from the latest level to where a reading is expected to meet its limit. */
+  forecast?: { from: [number, number]; to: [number, number] };
 }
 
-export function TimeSeries({ title, unit, points, start, end, step = 0, height = 150, state, limits = [], marks = [], highlight, note, compact }: Props) {
+export function TimeSeries({ title, unit, points, start, end, step = 0, height = 150, state, limits = [], marks = [], highlight, note, compact, forecast }: Props) {
   const [ref, w] = useWidth<SVGSVGElement>();
   const hover = useContext(Hover);
   const [own, setOwn] = useState<number | null>(null);
@@ -49,10 +51,11 @@ export function TimeSeries({ title, unit, points, start, end, step = 0, height =
     for (const p of points) { a = Math.min(a, p[2]); b = Math.max(b, p[3]); }
     // Bring a limit into view only when the data is near enough for it to matter.
     for (const l of limits) { const span = Math.max(b - a, Math.abs(l.value) * 0.1); if (l.value > a - span * 2 && l.value < b + span * 2) { a = Math.min(a, l.value); b = Math.max(b, l.value); } }
+    if (forecast) { a = Math.min(a, forecast.to[1]); b = Math.max(b, forecast.to[1]); }
     if (!isFinite(a)) { a = 0; b = 1; }
     const padY = Math.max((b - a) * 0.12, Math.abs(b) * 0.02, 0.05), low = a >= 0 ? Math.max(0, a - padY) : a - padY;
     return { lo: low, hi: b + padY, yt: ticks(low, b + padY, compact ? 3 : 4) };
-  }, [points, limits, state, compact]);
+  }, [points, limits, state, compact, forecast?.to[1]]);
 
   const x = (t: number) => pad.l + ((t - start) / (end - start)) * iw;
   const y = (v: number) => pad.t + ih - ((v - lo) / (hi - lo)) * ih;
@@ -97,6 +100,7 @@ export function TimeSeries({ title, unit, points, start, end, step = 0, height =
           {!state && runs.map((r, i) => <path key={i} d={band(r)} fill="var(--series-wash)" />)}
           {limits.filter((l) => l.value >= lo && l.value <= hi).map((l) => <g key={l.label}><line x1={pad.l} x2={w - pad.r} y1={y(l.value)} y2={y(l.value)} stroke="var(--ink-2)" strokeWidth="1.5" strokeDasharray="6 4" /><text x={pad.l + 4} y={y(l.value) - 4} style={{ fill: "var(--ink)" }}>{l.label} {withUnit(l.value, unit)}</text></g>)}
           {runs.map((r, i) => r.length === 1 ? <circle key={i} cx={x(r[0][0])} cy={y(r[0][1])} r="2.5" fill="var(--series)" /> : <path key={i} d={line(r)} fill="none" stroke="var(--series)" strokeWidth="2" strokeLinejoin="round" strokeLinecap="round" />)}
+          {forecast && (() => { const [t0, v0] = forecast.from, [t1, v1] = forecast.to, t = Math.min(t1, end), v = v0 + ((v1 - v0) * (t - t0)) / Math.max(1, t1 - t0); return t > t0 && <g><path d={`M${x(t0)},${y(v0)}L${x(t)},${y(v)}`} fill="none" stroke="var(--series)" strokeWidth="2" strokeDasharray="2 5" strokeLinecap="round" />{t1 <= end && <circle cx={x(t1)} cy={y(v1)} r="4" fill="var(--surface)" stroke="var(--series)" strokeWidth="2" />}</g>; })()}
           {[...marks].sort((a, b) => +(a.severity === "critical") - +(b.severity === "critical")).filter((m) => m.t >= start && m.t <= end).map((m, i) => <g key={i} style={{ color: m.severity === "critical" ? "var(--critical)" : m.severity === "warning" ? "var(--warning-mark)" : "var(--high)" }}><line x1={x(m.t)} x2={x(m.t)} y1={12} y2={H - pad.b} stroke="currentColor" strokeWidth="1" /><path d={`M${x(m.t)} 1l5 5-5 5-5-5z`} fill="currentColor"><title>{`${clock(m.t)} ${m.label}`}</title></path></g>)}
           {!points.length && <text x={pad.l + iw / 2} y={pad.t + ih / 2} textAnchor="middle" style={{ fontSize: 12.5 }}>No readings in this range</text>}
           {shown && <g><line x1={x(shown[0])} x2={x(shown[0])} y1={pad.t} y2={H - pad.b} stroke="var(--ink-2)" /><circle cx={x(shown[0])} cy={y(shown[1])} r="4.5" fill="var(--series)" stroke="var(--surface)" strokeWidth="2" /></g>}
