@@ -1,0 +1,5 @@
+# Keep Unix line endings so the scripts also run in WSL and Docker when cloned on Windows
+* text=auto eol=lf
+*.png binary
+*.ico binary
+*.woff2 binary

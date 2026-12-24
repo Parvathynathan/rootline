@@ -1,0 +1,36 @@
+# The demonstration on PostgreSQL:  docker compose up --build   then open http://localhost:8000
+# For production, build the `app` stage and set the variables in .env.example. Do not reuse the values here.
+x-demo: &demo
+  build: { context: ., target: demo }
+  image: rootline-demo
+x-env: &env
+  ROOTLINE_DATABASE_URL: postgresql+psycopg://platform:demo-only@db/platform
+  ROOTLINE_DEMO_MODE: "true"
+  ROOTLINE_SIMULATOR_CONTROL_URL: http://simulator:9100
+  SIM_HOST: simulator
+  GATEWAY_URL: http://app:8000
+services:
+  db:
+    image: postgres:16
+    environment: { POSTGRES_USER: platform, POSTGRES_PASSWORD: demo-only, POSTGRES_DB: platform }
+    volumes: [db:/var/lib/postgresql/data]
+    healthcheck: { test: pg_isready -U platform, interval: 2s, retries: 30 }
+  simulator:
+    <<: *demo
+    environment: { SIM_BIND: 0.0.0.0 }
+    command: python -m simulator.plant
+  app:
+    <<: *demo
+    environment: *env
+    ports: ["127.0.0.1:8000:8000"]
+    extra_hosts: ["host.docker.internal:host-gateway"]  # reach a model server on this computer
+    volumes: [data:/data]
+    depends_on: { db: { condition: service_healthy }, simulator: { condition: service_started } }
+    command: sh -c "alembic upgrade head && python -m app.seed demo && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    healthcheck: { test: "python -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/meta')\"", interval: 5s, retries: 30 }
+  gateway:
+    <<: *demo
+    volumes: [data:/data]
+    depends_on: { app: { condition: service_healthy } }
+    command: python -m edge.gateway /data/demo-gateway.json
+volumes: { db: {}, data: {} }

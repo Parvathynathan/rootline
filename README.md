@@ -1,0 +1,101 @@
+# Rootline
+
+Hardware monitoring and failure investigation. Connects to supported systems, watches their signals, investigates failures, and reports what matters. "Rootline" is a working name; change it with `ROOTLINE_PRODUCT_NAME` (server, reports) and in `frontend/index.html`.
+
+## Try it
+
+Needs Python 3.13 and Node 24. Installs dependencies on the first run.
+
+```bash
+./dev.sh
+```
+
+Or with Docker, on PostgreSQL:
+
+```bash
+docker compose up --build
+```
+
+Open http://localhost:8000 and choose **Explore the Platform**. The sign-in page lists four demonstration accounts, one per role.
+
+To watch the whole flow: open **Devices & Systems**, add a device on *Packing line PLC* with **Discover**, press **Trigger a failure**, pick *Motor M-204 thermal trip*, and wait about 95 seconds. An incident opens, is investigated, produces a report and notifies people. Acknowledge it from the incident page.
+
+The demonstration's equipment is simulated, but nothing downstream of it is. The simulator is a real OPC UA server, MQTT broker, Modbus server and HTTP service, and the platform reads them over the network the way it would read a plant. Simulated sources are labelled throughout. HOST-01 is the actual machine you are running on. The three past incidents were made by replaying scenarios through the same pipeline.
+
+## How it works
+
+```
+equipment ── connectors ──┐
+                          ├─ ingest ─ detection ─ incidents ─ investigation ─ report ─ notifications
+site ── edge gateway ─────┘   validate   rules     group       evidence, then   snapshot  in-app, webhook,
+        (outbound HTTPS)      store      (no AI)   dedupe      AI or rules      + PDF     email, escalation
+```
+
+| Path | What it holds |
+|---|---|
+| `backend/app/connectors` | Connector interface and the five connectors. See `docs/connectors.md` |
+| `backend/app/services` | Ingest, detection, incidents, notifications, reports, collector |
+| `backend/app/ai` | Evidence collection, built-in diagnostic rules, model providers, validation |
+| `backend/app/api` | HTTP API. Interactive reference at `/api/docs` |
+| `backend/app/worker.py` | Collection, detection, investigation and delivery loop |
+| `backend/edge` | Edge gateway and host agent |
+| `backend/simulator` | The simulated plant |
+| `frontend/src` | React interface and landing page |
+
+**Detection does not use AI.** Rules give the same answer every time on the same data. AI explains an incident after it opens.
+
+**What the AI may do.** It receives a bounded JSON document of evidence already collected and measured, and returns a structured answer. It has no tools, database access or route to equipment. Before anything is shown, every claim must cite evidence that exists and every number must match it. Claims that fail are removed, and the count is kept with the investigation. If the model errors, times out or answers badly, the built-in rules write the report and it says so. Log text is passed as quoted data, never as instructions.
+
+## Use it for real
+
+1. Copy `.env.example` to `backend/.env` and fill it in. Use PostgreSQL and set `ROOTLINE_SECRET_KEYS`; production refuses to start without it.
+2. Put it behind an HTTPS reverse proxy.
+3. Create the schema and your organization (it asks for a password):
+
+```bash
+cd backend && ../.venv/bin/alembic upgrade head && ../.venv/bin/python -m app.seed admin you@example.com "Your company"
+```
+
+4. Sign in, add an integration, then add devices. For equipment on an isolated network, run the edge gateway on site. **Do not expose controllers to the internet.**
+5. Choose a model under **Settings, AI model**:
+   - **Ollama** or any **OpenAI-compatible server** keeps evidence on your own network.
+   - **Anthropic** sends the evidence document to Anthropic's API. Leave the key empty to use the server's own credentials: `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. The default model needs 30-day data retention on your account. Requests opt in to Anthropic's server-side fallback, so a declined request is retried on another Anthropic model.
+   - **None** uses the built-in rules only.
+
+Webhooks carry `X-Timestamp` and `X-Signature-256`, an HMAC-SHA256 of `timestamp.body` with your signing secret.
+
+## Security
+
+- Every connector is read-only. There is no code path that sends a command to equipment.
+- Each request is checked against the caller's organization and role (viewer, operator, engineer, administrator).
+- Connector secrets are encrypted, never returned, and support key rotation. Passwords use scrypt; five failed sign-ins lock an account for 15 minutes.
+- Sign-ins and changes are written to the audit log.
+- Webhooks to private, loopback and cloud-metadata addresses are refused by default.
+
+## Tests
+
+```bash
+cd backend && ../.venv/bin/python -m pytest
+```
+
+Set `TEST_DATABASE_URL` to run the same tests on PostgreSQL. **The tests drop and recreate every table in that database.** With the demonstration running, the browser test drives the full flow in about two minutes:
+
+```bash
+npm install --no-save playwright && npx playwright install chromium && node e2e/flow.cjs
+```
+
+`node e2e/controls.cjs` clicks through the remaining forms and controls, by role and on a phone-sized screen.
+
+## Limits to know about
+
+- **No physical equipment has been connected yet.** Connectors are tested against real protocol servers, all simulated. Commission each one on site before relying on it.
+- **No live language model has been used in testing.** Ollama and OpenAI-compatible providers are tested against stand-in servers, including timeouts and bad answers. The Anthropic provider has not been exercised at all.
+- This supplements protective relays, interlocks and safety systems. It does not replace any of them.
+- "Delivered" for email means the mail server accepted it, not that anyone received it.
+- One worker runs at a time. A standby takes over through a PostgreSQL lock. SQLite is for a single process only.
+- If the database is unavailable, directly connected readings are held in memory (20,000 records per integration) and lost if the process also restarts. The edge gateway buffers on disk and does not have this gap.
+- Telemetry sits in ordinary PostgreSQL tables with configurable retention. Plan a time-series extension before thousands of devices at one-second rates.
+- A webhook's address is checked just before sending, but the check does not pin DNS.
+- Teams are roles; there are no custom groups. Single sign-on, SMS and chat apps are not built. Webhooks can bridge to them.
+- The host agent is tested on Linux only.
+- Remediation is not built. The design rule for it is that each action needs an authorized person's approval, with request, approval, result and verification recorded.
