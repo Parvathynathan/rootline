@@ -2,7 +2,7 @@ import { StrictMode, lazy, Suspense } from "react";
 import { createRoot } from "react-dom/client";
 import { QueryClient, QueryClientProvider } from "@tanstack/react-query";
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
-import "@fontsource-variable/archivo/wdth.css";
+import "@fontsource-variable/mona-sans/wdth.css";
 import "@fontsource/b612-mono/400.css";
 import "./styles.css";
 import { SessionProvider } from "./lib/session";

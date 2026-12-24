@@ -40,7 +40,10 @@ site ── edge gateway ─────┘   validate   rules     group       e
 | `backend/app/worker.py` | Collection, detection, investigation and delivery loop |
 | `backend/edge` | Edge gateway and host agent |
 | `backend/simulator` | The simulated plant |
-| `frontend/src` | React interface and landing page |
+| `frontend/src` | React interface and landing page. Colours and type are the tokens at the top of `styles.css` |
+| `frontend/src/landing` | Front page: the 3D plant (`scene.ts`, timed by `script.ts`) and the recorded clip |
+
+**The front-page clip** is a recording of the real application. After changing the interface, start the demonstration with `./dev.sh --reset`, wait a minute, run `node e2e/record-clip.cjs` and rebuild the web client.
 
 **Detection does not use AI.** Rules give the same answer every time on the same data. AI explains an incident after it opens.
 

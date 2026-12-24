@@ -20,8 +20,8 @@ export default function Login() {
     try { await api("/auth/login", { method: "POST", body: { email: e, password: p } }); qc.clear(); nav(next, { replace: true }); }
     catch (x) { setErr((x as ApiError).message); setBusy(false); }
   };
-  return <main style={{ minHeight: "100vh", display: "grid", placeItems: "center", padding: 16 }}><div style={{ width: "min(400px, 100%)" }} className="stack">
-    <Link to="/" className="brand" style={{ padding: 0 }}><img src="/icon.svg" alt="" />{meta.data?.product ?? "Rootline"}</Link>
+  return <main className="login"><div className="stack">
+    <Link to="/" className="brand"><img src="/indianmark.png" alt="INDIANMARK" width={75} height={46} /><span>{meta.data?.product ?? "Rootline"}</span></Link>
     <form className="panel" onSubmit={(e) => { e.preventDefault(); go(email, password); }}><div className="body form"><h1>Sign in</h1>
       {err && <Note tone="bad">{err}</Note>}
       <Field label="Email">{(id) => <input id={id} className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>

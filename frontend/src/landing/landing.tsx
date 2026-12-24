@@ -3,7 +3,8 @@ import { Link } from "react-router";
 import { useApi } from "../lib/api";
 import type { Meta } from "../lib/types";
 import { SevIcon, Status } from "../components/ui";
-import { Replay } from "./replay";
+import { Story } from "./story";
+import { Clip } from "./clip";
 import "./landing.css";
 
 const CONDITIONS = [
@@ -35,19 +36,14 @@ export default function Landing() {
   const meta = useApi<Meta>("/meta"), name = meta.data?.product ?? "Rootline";
   useEffect(() => { document.title = `${name}: understand why your systems fail`; }, [name]);
   return <div className="land">
-    <header className="lh"><Link to="/" className="brand" style={{ padding: 0 }}><img src="/icon.svg" alt="" />{name}</Link><nav aria-label="Page"><a href="#how">How it works</a><a href="#detect">Detection</a><a href="#connectors">Connectors</a><a href="#security">Security</a></nav><Link className="btn" to="/login">Sign in</Link></header>
+    <header className="lh"><Link to="/" className="brand"><img src="/indianmark.png" alt="INDIANMARK" width={85} height={52} /><span>{name}</span></Link><nav aria-label="Page"><a href="#how">How it works</a><a href="#detect">Detection</a><a href="#connectors">Connectors</a><a href="#security">Security</a></nav><Link className="btn cta" to="/login">Sign in</Link></header>
     <main>
-      <section className="hero"><p className="hook">Connect Your. Make It Yours.</p><h1><span>Your Systems Fail. </span><span>We Help You Understand Why.</span></h1>
-        <div className="hero-side"><p className="tagline">Every device. Every signal. One intelligent platform.</p><p>Connect your supported hardware and software systems to one intelligent monitoring platform. We analyze available logs, operational signals, and failure events to identify potential causes, explain what happened, and report actionable insights before small issues become bigger problems.</p>
-          <div className="row wrap"><Link className="btn primary lg" to="/app">Explore the Platform</Link><a className="btn lg" href="#how">See How It Works</a></div></div></section>
-      <Replay />
+      <Story><p className="hook"><i />Connect Your. Make It Yours.</p><h1>Your Systems Fail. We Help You <em>Understand Why.</em></h1>
+        <p className="tagline">Every device. Every signal. One intelligent platform.</p><p>We analyze available logs, operational signals, and failure events to identify potential causes, explain what happened, and report actionable insights before small issues become bigger problems.</p>
+          <div className="row wrap"><Link className="btn cta lg" to="/app">Explore the Platform</Link><a className="btn line lg" href="#how">Watch it work</a></div></Story>
       <section className="statement"><p>Your systems generate the signals. We turn those signals into operational clarity.</p><p className="sub">Monitor performance, detect failures, investigate root causes, and receive reports that help your team act with confidence.</p></section>
 
-      <section id="how"><h2>From System Signals to Actionable Intelligence</h2><ol className="flow">
-        <li><h3>Connect</h3><p>Integrate supported systems through compatible connectors.</p><div className="spec mono">opc.tcp://line-2-plc:4840<br />10 readings found, 5 selected</div></li>
-        <li><h3>Monitor</h3><p>Collect available telemetry, logs, alarms, and status information.</p><div className="spec mono">M-204 winding 62.4 °C<br />M-204 vibration 2.08 mm/s</div></li>
-        <li><h3>Investigate</h3><p>Correlate events and use AI to identify likely causes.</p><div className="spec mono">vibration rose 81 s before trip<br />current rose 51 s before trip</div></li>
-        <li><h3>Report</h3><p>Notify users with evidence, severity, impact, and recommended next steps.</p><div className="spec mono">RPT-1005, critical, 13 sources<br />delivered to 3 people</div></li></ol></section>
+      <Clip />
 
       <section id="detect" className="split"><div><h2>Know When Something Goes Wrong</h2><p className="lead">Rules you can read decide what counts as abnormal, so the same signals always give the same result. Related symptoms are grouped into one incident instead of a flood of alerts.</p><p className="muted small">The examples come from the simulated plant in the demonstration workspace.</p></div>
         <ul className="conds">{CONDITIONS.map(([t, s, e]) => <li key={t}><span className={`sev ${s}`}><SevIcon s={s} size={12} /></span><div><b>{t}</b><span>{e}</span></div></li>)}</ul></section>
@@ -68,7 +64,7 @@ export default function Landing() {
 
       <section id="security"><h2>Built to sit next to equipment that matters</h2><dl className="sec">{SECURITY.map(([t, d]) => <div key={t}><dt>{t}</dt><dd>{d}</dd></div>)}</dl><p className="muted small" style={{ marginTop: 20, maxWidth: "72ch" }}>Not included today: sending commands to equipment. If remediation is added later, each action will need an authorized person's approval.</p></section>
 
-      <section className="final"><h2>Your Systems Are Sending Signals. Make Every Signal Count.</h2><p>Bring your operational data together, uncover potential failures, and give your team the evidence it needs to respond.</p><Link className="btn lg" to="/app">Explore the Platform</Link></section>
+      <section className="final"><h2>Your Systems Are Sending Signals. Make Every Signal Count.</h2><p>Bring your operational data together, uncover potential failures, and give your team the evidence it needs to respond.</p><Link className="btn cta lg" to="/app">Explore the Platform</Link></section>
     </main>
-    <footer className="lf"><b>{name}</b><p>We connect to your supported systems, monitor their signals, investigate their failures, and report what matters.</p></footer></div>;
+    <footer className="lf"><img src="/indianmark.png" alt="INDIANMARK" width={85} height={52} /><b>{name}</b><p>We connect to your supported systems, monitor their signals, investigate their failures, and report what matters.</p><a href="https://www.indianmark.com/">www.indianmark.com</a></footer></div>;
 }

@@ -31,7 +31,7 @@ export function Shell() {
   return <div className="shell">
     <a href="#main" className="sr">Skip to content</a>
     <div className={`side ${nav ? "open" : ""}`} id="side" onClick={(e) => e.target === e.currentTarget && setNav(false)}>
-      <Link to="/" className="brand"><img src="/icon.svg" alt="" />{meta.data?.product ?? "Rootline"}</Link>
+      <Link to="/" className="brand"><img src="/indianmark.png" alt="INDIANMARK" width={75} height={46} /><span>{meta.data?.product ?? "Rootline"}</span></Link>
       <nav aria-label="Main">{NAV.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === "/app"}><Icon size={16} aria-hidden />{label}
         {label === "Incidents" && !!open.data?.total && <span className="count bad" title={`${open.data.total} not acknowledged`}>{open.data.total}</span>}</NavLink>)}</nav>
       <div className="foot">

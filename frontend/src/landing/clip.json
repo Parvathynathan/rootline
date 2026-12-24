@@ -1,0 +1,30 @@
+{
+  "seconds": 72.8,
+  "chapters": [
+    {
+      "at": 0,
+      "name": "Connect",
+      "text": "PLCs, sensors, drives and applications report through read-only connectors."
+    },
+    {
+      "at": 7.7,
+      "name": "Monitor",
+      "text": "Live readings arrive every second. An overload is started on motor M-204."
+    },
+    {
+      "at": 34,
+      "name": "Detect",
+      "text": "The trip opens one incident instead of a flood of alarms."
+    },
+    {
+      "at": 46.4,
+      "name": "Investigate",
+      "text": "Each statement links to the record that supports it. What is unknown stays marked as unknown."
+    },
+    {
+      "at": 60.9,
+      "name": "Report",
+      "text": "The operator gets the cause, the evidence and what to check first."
+    }
+  ]
+}

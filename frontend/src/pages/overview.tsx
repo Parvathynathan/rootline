@@ -6,7 +6,7 @@ import { InvStatus } from "../components/rows";
 import { reading, between } from "../lib/format";
 import type { Device, DeviceStatus, Severity } from "../lib/types";
 
-const COLORS: Record<DeviceStatus, string> = { online: "#7fa08d", degraded: "var(--high)", offline: "var(--critical)", unknown: "#9aa5a8" };
+const COLORS: Record<DeviceStatus, string> = { online: "#3fa36d", degraded: "var(--high)", offline: "var(--critical)", unknown: "#a3aec6" };
 
 export function DeviceTile({ d }: { d: Device }) {
   const vals = d.metrics.filter((m) => m.role !== "state" && d.last_values[m.metric]).slice(0, 3);
