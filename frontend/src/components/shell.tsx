@@ -1,5 +1,5 @@
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { Activity, Bell, Boxes, FileText, FlaskConical, Gauge, LogOut, Menu, Microscope, Plug, Radio, RotateCcw, ScrollText, Search, Settings, Siren, UserRound } from "lucide-react";
+import { Activity, Bell, BookOpen, Boxes, FileText, FlaskConical, Gauge, LogOut, Menu, Microscope, Plug, Radio, RotateCcw, ScrollText, Search, Settings, Siren, UserRound } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, qs, useAction, useApi } from "../lib/api";
@@ -13,7 +13,7 @@ import { EventDrawer } from "./event-drawer";
 const NAV = [
   ["/app", "Overview", Gauge], ["/app/insights", "Live Insights", Radio], ["/app/monitoring", "Monitoring", Activity], ["/app/devices", "Devices & Systems", Boxes], ["/app/integrations", "Integrations", Plug],
   ["/app/events", "Logs & Events", ScrollText], ["/app/incidents", "Incidents", Siren], ["/app/investigations", "AI Investigations", Microscope],
-  ["/app/reports", "Reports", FileText], ["/app/notifications", "Notifications", Bell], ["/app/settings", "Settings", Settings],
+  ["/app/reports", "Reports", FileText], ["/app/manuals", "Manuals", BookOpen], ["/app/notifications", "Notifications", Bell], ["/app/settings", "Settings", Settings],
 ] as const;
 
 export const useOverview = () => { const { site } = useSession(); return useApi<Overview>(`/overview${qs({ site_id: site })}`, { every: 5000 }); };
@@ -86,7 +86,7 @@ function GlobalSearch() {
   const items = res.data ?? [];
   const go = (to: string) => { nav(to); setQ(""); setOpen(false); ref.current?.blur(); };
   return <div className="searchbox menu"><Search size={14} aria-hidden />
-    <input ref={ref} className="input" type="search" role="combobox" aria-expanded={open && term.length > 1} aria-controls="search-results" aria-activedescendant={items[i] ? `sr-${i}` : undefined} aria-label="Search devices, incidents and reports" placeholder="Search devices, incidents, reports" value={q}
+    <input ref={ref} className="input" type="search" role="combobox" aria-expanded={open && term.length > 1} aria-controls="search-results" aria-activedescendant={items[i] ? `sr-${i}` : undefined} aria-label="Search devices, incidents, manuals and reports" placeholder="Search devices, incidents, manuals" value={q}
       onChange={(e) => { setQ(e.target.value); setOpen(true); setI(0); }} onFocus={() => setOpen(true)} onBlur={() => setTimeout(() => setOpen(false), 150)}
       onKeyDown={(e) => { if (e.key === "ArrowDown") { e.preventDefault(); setI(Math.min(items.length - 1, i + 1)); } else if (e.key === "ArrowUp") { e.preventDefault(); setI(Math.max(0, i - 1)); } else if (e.key === "Enter" && items[i]) go(items[i].link); else if (e.key === "Escape") { setQ(""); setOpen(false); } }} />
     {open && term.length > 1 && <div className="pop wide" style={{ left: 0, right: "auto" }} id="search-results" role="listbox">

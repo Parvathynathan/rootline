@@ -65,6 +65,7 @@ export interface ReportContent {
   device: { id: string; external_id: string; name: string; type: string; site: string; asset_group: string; criticality: string; simulated: boolean };
   impact: string; timeline: { ts: string; source: string; text: string }[];
   investigation: { id: string; ref: string; engine: Engine; window: [string, string]; findings: Findings } | null;
+  manual?: (ManualQuote & { key: string })[]; // reports made before manuals existed do not have it
   evidence: { key: string; kind: string; ts: string | null; title: string; ref_id: string | null; device_id: string | null }[];
 }
 export interface ReportDetail extends Report { content: ReportContent; current_verification: string; deliveries: Delivery[] }
@@ -81,6 +82,10 @@ export interface Overview {
   events_by_hour: { ts: string; warning: number; error: number; critical: number }[];
   investigations: Investigation[]; reports: Report[]; deliveries: Delivery[];
 }
+export interface ManualHit { manual_id: string; title: string; page: number; label: string; section: string; quote: string; words?: string[]; more: boolean }
+export interface ManualQuote extends ManualHit { reasons: string[] }
+export interface Manual { id: string; title: string; filename: string; size: number; pages: number; empty_pages: number; uploaded_by: string; created_at: string; devices: { id: string; external_id: string; name: string }[] }
+export interface ManualDetail extends Manual { contents: { page: number; title: string }[] }
 export interface MachineReading { metric: string; label: string; unit: string; value: number | null; unusual: "high" | "low" | null; usual: { low: number; high: number; mid: number } | null; limit: { value: number; op: ">" | "<"; used: number } | null }
 export interface Machine { id: string; external_id: string; name: string; device_type: string; site: string; simulated: boolean; status: DeviceStatus; status_reason: string; stopped: boolean; alerts_paused: boolean; learning: boolean; score: number | null; band: "good" | "watch" | "act" | "unknown"; reasons: { points: number; text: string }[]; readings: MachineReading[] }
 type InsightDevice = { id: string; external_id: string; name: string };

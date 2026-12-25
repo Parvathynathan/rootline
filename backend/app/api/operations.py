@@ -11,7 +11,7 @@ from sqlalchemy import String, case, cast, func, select
 from ..config import get_settings
 from ..db import utcnow
 from ..models import (EVENT_SEVERITIES, SEVERITIES, Alert, Delivery, DetectionRule, Device, Event, Incident, IncidentActivity,
-                      IncidentEvidence, Investigation, InvestigationEvidence, Membership, Notification, NotificationRule, Report, User)
+                      IncidentEvidence, Investigation, InvestigationEvidence, Manual, Membership, Notification, NotificationRule, Report, User)
 from ..services import detection, incidents, notify, reports
 from ..services.common import audit
 from . import serialize as z
@@ -110,9 +110,11 @@ def search(ctx: Viewer, q: Annotated[str, Query(min_length=2, max_length=80)]):
                      .order_by(Incident.detected_at.desc()).limit(6))
     reps = s.scalars(select(Report).where(Report.org_id == ctx.org_id, func.lower(Report.ref).like(like)).limit(4))
     invs = s.scalars(select(Investigation).where(Investigation.org_id == ctx.org_id, func.lower(Investigation.ref).like(like)).limit(4))
+    mans = s.scalars(select(Manual).where(Manual.org_id == ctx.org_id, func.lower(Manual.title).like(like)).limit(4))
     return ([{"kind": "Device", "label": d.external_id, "detail": d.name, "link": f"/app/devices/{d.id}"} for d in devs]
             + [{"kind": "Incident", "label": i.ref, "detail": i.title, "link": f"/app/incidents/{i.id}"} for i in incs]
             + [{"kind": "Investigation", "label": v.ref, "detail": v.question, "link": f"/app/investigations/{v.id}"} for v in invs]
+            + [{"kind": "Manual", "label": m.title, "detail": f"{m.page_count} pages", "link": f"/app/manuals/{m.id}"} for m in mans]
             + [{"kind": "Report", "label": r.ref, "detail": r.title, "link": f"/app/reports/{r.id}"} for r in reps])
 
 

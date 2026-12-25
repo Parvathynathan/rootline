@@ -7,6 +7,7 @@ import type { ReportDetail } from "../lib/types";
 import { Empty, Note, PageHead, Panel, Query, Sev, SimTag, toast } from "../components/ui";
 import { DeliveryTable } from "../components/rows";
 import { CauseList, Cites, CONCLUSION, ClaimText, EngineNote } from "../components/findings";
+import { ManualQuotes } from "../components/manuals";
 import { EventLink } from "../components/event-drawer";
 
 export default function ReportPage() {
@@ -30,6 +31,7 @@ export default function ReportPage() {
       {f ? <><h2>Summary</h2><p>{f.immediate_explanation?.statement} {f.summary}</p>{c.impact && <><h2>Impact</h2><p>{c.impact}</p></>}
         <h2>Observed facts</h2><ul className="claims">{f.observed_facts.map((x, n) => <li key={n}><ClaimText c={x} /></li>)}</ul>
         <h2>{f.causes.length ? "Probable causes" : "Cause"}</h2>{f.causes.length ? <><p className="muted" style={{ marginBottom: 12 }}>{CONCLUSION[f.conclusion]}. These are hypotheses ranked by how well the evidence fits.</p><CauseList causes={f.causes} /></> : <p>The collected evidence does not support a cause.</p>}
+        {!!c.manual?.length && <><h2>What the manual says</h2><ManualQuotes items={c.manual} /></>}
         <h2>Unknowns</h2><ul className="claims">{f.unknowns.map((u) => <li key={u}>{u}</li>)}</ul>
         <h2>Recommended next steps</h2><ol className="claims">{f.actions.map((a, n) => <li key={n}><b style={{ fontWeight: 600 }}>{n + 1}. {a.step}</b> <span className="muted">{a.rationale}</span></li>)}</ol></> : <><h2>Summary</h2><p>This report was generated before an investigation completed, so it lists the recorded timeline and evidence without an analysis.</p>{c.impact && <><h2>Impact</h2><p>{c.impact}</p></>}</>}
       <h2>Timeline</h2><div className="scroll"><table><thead><tr><th>Time ({zone})</th><th>Source</th><th>Event</th></tr></thead><tbody>{c.timeline.map((t, n) => <tr key={n}><td className="num nowrap">{clock(t.ts)}</td><td className="nowrap">{t.source}</td><td>{t.text}</td></tr>)}</tbody></table></div>

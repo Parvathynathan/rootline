@@ -3,16 +3,18 @@ import { Link, useParams } from "react-router";
 import { qs, useApi } from "../lib/api";
 import { useSession } from "../lib/session";
 import { between, clock, num, stamp } from "../lib/format";
-import type { EvidenceItem, InvestigationDetail, Telemetry } from "../lib/types";
+import type { EvidenceItem, InvestigationDetail, ManualQuote, Telemetry } from "../lib/types";
 import { TimeSeries } from "../components/chart";
 import { At, Empty, Note, PageHead, Panel, Query, SevIcon, SimTag } from "../components/ui";
 import { INV_LABEL, InvStatus } from "../components/rows";
 import { Cites, CONCLUSION, EngineNote, FindingSections } from "../components/findings";
+import { ManualSection, Quote } from "../components/manuals";
+import { pageLink } from "../lib/manuals";
 import { EventLink } from "../components/event-drawer";
 import { AskDialog } from "./investigations";
 
 const STEPS = ["collecting", "analyzing", "reporting", "completed"];
-const KINDS: Record<string, string> = { event: "Log or alarm", telemetry: "Reading", gap: "Missing data", alert: "Detection rule", history: "Earlier incident", related: "Related device", deployment: "Change" };
+const KINDS: Record<string, string> = { event: "Log or alarm", telemetry: "Reading", gap: "Missing data", alert: "Detection rule", history: "Earlier incident", related: "Related device", deployment: "Change", change: "Change", manual: "Manual" };
 
 export default function InvestigationPage() {
   const { id } = useParams();
@@ -28,10 +30,10 @@ export default function InvestigationPage() {
     {v.status === "queued" && <Note>Waiting until {clock(v.not_before)} so that readings just after the failure are included.</Note>}
     {v.status === "failed" && <Note tone="bad"><b>The investigation failed.</b> {v.error} The incident and its evidence are unaffected. You can start it again.</Note>}
     {v.status !== "queued" && <div className="cols" style={{ gridTemplateColumns: undefined }}>
-      <div className="stack">{f ? <><section className="panel"><div className="body"><div className="muted small">{CONCLUSION[f.conclusion]}</div><p style={{ fontSize: 18, fontWeight: 600, lineHeight: 1.35, margin: "3px 0 8px" }}>{f.summary}</p><EngineNote e={v.engine} /></div></section><FindingSections f={f} /></> : v.status !== "failed" && <Panel pad><p role="status" className="muted">{INV_LABEL[v.status]}…{v.engine.label && ` Using ${v.engine.label}.`}</p></Panel>}</div>
+      <div className="stack">{f ? <><section className="panel"><div className="body"><div className="muted small">{CONCLUSION[f.conclusion]}</div><p style={{ fontSize: 18, fontWeight: 600, lineHeight: 1.35, margin: "3px 0 8px" }}>{f.summary}</p><EngineNote e={v.engine} /></div></section><FindingSections f={f} manual={<ManualSection items={ev.filter((e) => e.kind === "manual").map((e) => ({ key: e.key, ...(e.data as unknown as ManualQuote) }))} />} /></> : v.status !== "failed" && <Panel pad><p role="status" className="muted">{INV_LABEL[v.status]}…{v.engine.label && ` Using ${v.engine.label}.`}</p></Panel>}</div>
       <div className="stack" style={{ position: "sticky", top: 68, maxHeight: "calc(100vh - 84px)", overflowY: "auto" }}>
         <div id="detail">{cur ? <Panel title={`Evidence ${cur.key}`} actions={<button className="btn ghost sm" onClick={() => setSel(null)}>Close</button>} pad><Detail e={cur} v={v} /></Panel> : f && <Note>Select a source, such as <span className="mono">{ev[0]?.key ?? "E1"}</span>, to see the original record behind a statement.</Note>}</div>
-        <Panel title={`Evidence (${ev.length})`}>{ev.length ? <div>{[...ev].sort((a, b) => (a.ts ?? "").localeCompare(b.ts ?? "")).map((e) => <button key={e.key} className={`evi ${sel === e.key ? "on" : ""}`} aria-pressed={sel === e.key} onClick={() => setSel(e.key)}><span className="k">{e.key}</span><span>{e.data.severity ? <span className={`sev ${e.data.severity}`} style={{ marginRight: 5 }}><SevIcon s={String(e.data.severity)} size={10} /></span> : null}{e.title}<span className="muted small" style={{ display: "block" }}>{KINDS[e.kind] ?? e.kind}{e.ts && `, ${e.kind === "history" ? stamp(e.ts) : clock(e.ts)}`}</span></span></button>)}</div> : <Empty title="No evidence collected yet" />}</Panel></div></div>}
+        <Panel title={`Evidence (${ev.length})`}>{ev.length ? <div>{[...ev].sort((a, b) => (a.ts ?? "~").localeCompare(b.ts ?? "~")).map((e) => <button key={e.key} className={`evi ${sel === e.key ? "on" : ""}`} aria-pressed={sel === e.key} onClick={() => setSel(e.key)}><span className="k">{e.key}</span><span>{e.data.severity ? <span className={`sev ${e.data.severity}`} style={{ marginRight: 5 }}><SevIcon s={String(e.data.severity)} size={10} /></span> : null}{e.title}<span className="muted small" style={{ display: "block" }}>{KINDS[e.kind] ?? e.kind}{e.ts && `, ${e.kind === "history" ? stamp(e.ts) : clock(e.ts)}`}</span></span></button>)}</div> : <Empty title="No evidence collected yet" />}</Panel></div></div>}
     {ask && <AskDialog deviceId={v.device.id} start={v.window_start} end={v.window_end} onClose={() => setAsk(false)} />}
   </Cites>; }}</Query>;
 }
@@ -46,6 +48,7 @@ function Detail({ e, v }: { e: EvidenceItem; v: InvestigationDetail }) {
       {e.kind === "telemetry" && m?.role !== "state" && <>{n("baseline_mean") && <><dt>Normal level</dt><dd>{n("baseline_mean")}</dd></>}{n("value_at_trigger") && <><dt>At failure</dt><dd>{n("value_at_trigger")}</dd></>}{n("mean_after") && <><dt>Average after</dt><dd>{n("mean_after")}</dd></>}{typeof d.samples === "number" && <><dt>Readings used</dt><dd>{d.samples}</dd></>}</>}
       {e.kind === "gap" && <><dt>Length</dt><dd>{between(d.from as string, d.to as string)}</dd></>}{typeof d.count === "number" && d.count > 1 && <><dt>Logged</dt><dd>{d.count} times</dd></>}
       {e.kind === "history" && <><dt>Resolution</dt><dd>{String(d.resolution ?? "")}</dd></>}</dl>
+    {e.kind === "manual" && <><Quote m={d as unknown as ManualQuote} /><Link className="btn" to={pageLink(d as unknown as ManualQuote)}>Open the page</Link></>}
     {e.kind === "event" && e.ref_id && <EventLink id={e.ref_id} className="btn">Open original record</EventLink>}
     {isTel && <Link className="btn" to={`/app/devices/${dev}${qs({ range: "custom", start: v.window_start, end: v.window_end, metric })}`}>Open in device history</Link>}
     {e.kind === "history" && e.ref_id && <Link className="btn" to={`/app/incidents/${e.ref_id}`}>Open earlier incident</Link>}

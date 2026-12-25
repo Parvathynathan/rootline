@@ -18,6 +18,7 @@ from sqlalchemy import insert, select, update
 
 from simulator.model import NORMAL, SCENARIOS, value
 
+from . import demo_manuals
 from .ai.investigator import run_investigation
 from .config import get_settings
 from .connectors.base import RawEvent, Sample
@@ -25,7 +26,7 @@ from .db import session_scope, to_ms, utcnow
 from .models import (Alert, DetectionRule, Device, Incident, IncidentActivity, Integration, Investigation, Membership,
                      Notification, NotificationRule, Organization, Report, Site, TelemetrySample, User)
 from .security import hash_password, new_token, token_hash
-from .services import incidents, notify
+from .services import incidents, manuals, notify
 from .services.detection import run_detection, validate_params
 from .services.ingest import ingest
 
@@ -161,11 +162,26 @@ def _backfill(org_id: str, start: datetime, end: datetime, skip: list[tuple[str,
             d.last_values = {m: {"v": value(d.external_id, m, d.last_seen_at.timestamp()), "ts": to_ms(d.last_seen_at)} for m in NORMAL[d.external_id]}
 
 
+def _demo_manuals(s, org: Organization) -> None:
+    """Once per workspace, so a demonstration made before manuals existed gets them, and deleted ones stay deleted."""
+    if org.settings.get("demo_manuals"):
+        return
+    ids = dict(s.execute(select(Device.external_id, Device.id).where(Device.org_id == org.id)).all())
+    for manual in demo_manuals.ALL:
+        try:
+            manuals.add(s, org.id, manual[0], manual[0].split(":")[0].lower().replace(" ", "-") + "-demo.pdf", demo_manuals.build(manual),
+                        [ids[x] for x in manual[1] if x in ids], "Demonstration")
+        except manuals.ManualError as exc:
+            print(f"Demo manual not added: {exc}")
+    org.settings = {**org.settings, "demo_manuals": True}
+
+
 def seed_demo(history_hours: float = 24) -> dict:
     host = {k: os.environ.get(f"SIM_{k.upper()}_HOST", os.environ.get("SIM_HOST", "127.0.0.1")) for k in ("opcua", "mqtt", "modbus", "http")}
     port = {k: int(os.environ.get(f"SIM_{k.upper()}_PORT", v)) for k, v in {"opcua": 4840, "mqtt": 1883, "modbus": 5020, "http": 9101}.items()}
     with session_scope() as s:
-        if s.scalar(select(Organization).where(Organization.slug == "meridian-demo")):
+        if have := s.scalar(select(Organization).where(Organization.slug == "meridian-demo")):
+            _demo_manuals(s, have)
             print("The demonstration workspace already exists.")
             return {}
         org = Organization(name="Meridian Process Works (demo)", slug="meridian-demo", is_demo=True, settings={})
@@ -219,6 +235,7 @@ def seed_demo(history_hours: float = 24) -> dict:
                                                              _m("disk", "Disk used", "%", {}, "disk"), _m("load1", "Load average, 1 min", "", {}, "load")], {}, "Platform", "medium", "Monitoring itself is affected.", hb=60)
         s.add_all(default_rules(org.id))
         s.flush()
+        _demo_manuals(s, org)
         beat = s.scalar(select(DetectionRule).where(DetectionRule.org_id == org.id, DetectionRule.kind == "heartbeat"))
         beat.enabled = False  # the replay clock would make idle devices look silent
         s.add_all([

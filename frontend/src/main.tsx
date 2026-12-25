@@ -25,6 +25,8 @@ const IncidentPage = lazy(() => import("./pages/incident"));
 const Investigations = lazy(() => import("./pages/investigations"));
 const InvestigationPage = lazy(() => import("./pages/investigation"));
 const Reports = lazy(() => import("./pages/reports"));
+const Manuals = lazy(() => import("./pages/manuals"));
+const ManualPage = lazy(() => import("./pages/manual"));
 const ReportPage = lazy(() => import("./pages/report"));
 const Notifications = lazy(() => import("./pages/notifications"));
 const Settings = lazy(() => import("./pages/settings"));
@@ -55,6 +57,8 @@ createRoot(document.getElementById("root")!).render(
         <Route path="investigations/:id" element={<InvestigationPage />} />
         <Route path="reports" element={<Reports />} />
         <Route path="reports/:id" element={<ReportPage />} />
+        <Route path="manuals" element={<Manuals />} />
+        <Route path="manuals/:id" element={<ManualPage />} />
         <Route path="notifications" element={<Navigate to="inbox" replace />} />
         <Route path="notifications/:tab" element={<Notifications />} />
         <Route path="settings" element={<Navigate to="organization" replace />} />

@@ -23,11 +23,12 @@ export function CauseList({ causes }: { causes: Cause[] }) {
 export function Section({ title, hint, children }: { title: string; hint?: string; children: ReactNode }) {
   return <section className="panel"><header><div><h2>{title}</h2>{hint && <div className="muted small">{hint}</div>}</div></header><div className="body">{children}</div></section>;
 }
-export function FindingSections({ f }: { f: Findings }) {
+export function FindingSections({ f, manual }: { f: Findings; manual?: ReactNode }) {
   return <>
     {f.conclusion === "insufficient_evidence" && <Note tone="warn"><b>The evidence does not support a cause.</b> {f.summary}</Note>}
     <Section title="Observed facts" hint="Taken directly from recorded signals">{f.immediate_explanation && <p style={{ paddingBottom: 10, marginBottom: 8, borderBottom: "1px solid var(--line)", fontSize: 14.5 }}><ClaimText c={f.immediate_explanation} /></p>}<ul className="claims">{f.observed_facts.map((c, i) => <li key={i}><ClaimText c={c} /></li>)}</ul></Section>
     {f.causes.length > 0 && <Section title="Probable causes" hint="Hypotheses, ranked by how well the evidence fits. None is confirmed until someone checks on site."><CauseList causes={f.causes} /></Section>}
+    {manual}
     <Section title="Unknowns" hint="What the available data cannot show"><ul className="claims">{f.unknowns.map((u) => <li key={u}>{u}</li>)}{!f.unknowns.length && <li className="muted">None listed.</li>}</ul></Section>
     <Section title="Recommended actions" hint="For a qualified person to carry out. Nothing here is sent to equipment."><ol className="claims">{f.actions.map((a, i) => <li key={i} className="row top"><span className="tag" style={{ width: 82, justifyContent: "center", flex: "none", marginTop: 1 }}>{a.kind === "verify" ? "Check first" : "If confirmed"}</span><div><b style={{ fontWeight: 600 }}>{a.kind === "corrective" ? a.step.replace(/^If confirmed: ./, (m) => m.slice(-1).toUpperCase()) : a.step}</b><div className="muted">{a.rationale}</div></div></li>)}</ol></Section>
     {f.removed.length > 0 && <Note tone="warn">{f.removed.length} statement{f.removed.length > 1 ? "s were" : " was"} removed from the model's answer because the evidence did not support {f.removed.length > 1 ? "them" : "it"}: {f.removed.join("; ")}</Note>}

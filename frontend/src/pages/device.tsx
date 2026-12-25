@@ -3,16 +3,17 @@ import { Link, useNavigate, useParams, useSearchParams } from "react-router";
 import { api, qs, useAction, useApi } from "../lib/api";
 import { useSession } from "../lib/session";
 import { between, cap, hm, reading, stamp, unit, untilLimit } from "../lib/format";
-import type { Forecast, DeviceDetail, EventRow, Page, Rule, Telemetry } from "../lib/types";
+import type { Forecast, DeviceDetail, EventRow, Manual, Page, Rule, Telemetry } from "../lib/types";
 import { HoverSync, TimeSeries } from "../components/chart";
 import { RangePicker, useRange } from "../components/range";
 import { Ago, At, Confirm, Empty, Note, PageHead, Pager, Panel, Query, SimTag, Status, toast } from "../components/ui";
 import { AlertTable, EventTable, IncidentTable, InvestigationTable } from "../components/rows";
+import { ManualDialog, ManualList, ManualSearch } from "../components/manuals";
 import { AskDialog } from "./investigations";
 import { Pop } from "../components/shell";
 import { limitsFor } from "./monitoring";
 
-const TABS = [["telemetry", "Telemetry"], ["events", "Logs and alarms"], ["incidents", "Incidents"], ["investigations", "Investigations"], ["connection", "Connection and setup"]];
+const TABS = [["telemetry", "Telemetry"], ["events", "Logs and alarms"], ["incidents", "Incidents"], ["investigations", "Investigations"], ["manuals", "Manuals"], ["connection", "Connection and setup"]];
 
 export default function DevicePage() {
   const { id } = useParams();
@@ -38,10 +39,19 @@ export default function DevicePage() {
     {tab === "events" && <EventsTab id={d.id} />}
     {tab === "incidents" && <><Panel title="Incidents">{d.incidents.length ? <IncidentTable items={d.incidents} device={false} /> : <Empty title="No incidents recorded for this device" />}</Panel><Panel title="Alerts">{d.alerts.length ? <AlertTable items={d.alerts} device={false} /> : <Empty title="No alerts recorded for this device" />}</Panel></>}
     {tab === "investigations" && <Panel>{d.investigations.length ? <InvestigationTable items={d.investigations} /> : <Empty title="Not investigated yet" action={can("operator") && <button className="btn" onClick={() => setAsk(true)}>Investigate</button>}>Ask a question about any time range, even without an incident.</Empty>}</Panel>}
+    {tab === "manuals" && <ManualsTab id={d.id} />}
     {tab === "connection" && <Connection d={d} />}
     {ask && <AskDialog deviceId={d.id} onClose={() => setAsk(false)} start={sp.get("start") ?? undefined} end={sp.get("end") ?? undefined} />}
     {del && <Confirm danger title={`Delete ${d.external_id}?`} action="Delete device" busy={remove.isPending} error={remove.error?.message} onConfirm={() => remove.mutate()} onClose={() => setDel(false)}>Its telemetry, alerts, incidents, investigations and reports are deleted with it. This cannot be undone. To keep the history, turn monitoring off instead.</Confirm>}
   </>; }}</Query>;
+}
+
+function ManualsTab({ id }: { id: string }) {
+  const { can } = useSession();
+  const q = useApi<Manual[]>(`/manuals${qs({ device_id: id })}`), [add, setAdd] = useState(false);
+  const button = can("engineer") && <button className="btn" onClick={() => setAdd(true)}>Add manual</button>;
+  return <>{!!q.data?.length && <ManualSearch device={id} />}<Panel title="Manuals for this device" actions={!!q.data?.length && button}><Query q={q} empty={(d) => !d.length && <Empty title="No manual for this device" action={button}>Add its PDF manual and failure reports will quote the page to check. To link one you already added, open it from Manuals and edit it.</Empty>}>{(d) => <ManualList items={d} device />}</Query></Panel>
+    {add && <ManualDialog devices={[id]} onClose={() => setAdd(false)} />}</>;
 }
 
 const forecastLine = (f?: Forecast) => f && { from: [f.level_ms, f.level] as [number, number], to: [f.eta_ms, f.limit] as [number, number] };

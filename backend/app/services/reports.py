@@ -11,6 +11,7 @@ from sqlalchemy.orm import Session
 from ..models import (Incident, IncidentActivity, IncidentEvidence, Investigation, InvestigationEvidence, Organization,
                       Report, User)
 from .common import metric_def, next_ref
+from .manuals import page_name
 
 
 def create(s: Session, inc: Incident, inv: Investigation | None, by: str) -> Report:
@@ -38,6 +39,8 @@ def create(s: Session, inc: Incident, inv: Investigation | None, by: str) -> Rep
         "timeline": sorted(timeline, key=lambda x: x["ts"]),
         "investigation": {"id": inv.id, "ref": inv.ref, "engine": inv.engine, "window": [inv.window_start.isoformat(), inv.window_end.isoformat()],
                           "findings": inv.findings} if inv else None,
+        "manual": [{"key": e.key, **{k: e.data[k] for k in ("manual_id", "title", "page", "label", "section", "quote", "more", "reasons")}}
+                   for e in evidence if e.kind == "manual"],
         "evidence": [{"key": e.key, "kind": e.kind, "ts": e.ts.isoformat() if e.ts else None, "title": e.title,
                       "ref_id": e.ref_id, "device_id": e.device_id,
                       "metric": metric_def(d, e.data["metric"]) if e.kind == "telemetry" else None} for e in evidence],
@@ -110,6 +113,14 @@ def render_pdf(r: Report, org: Organization, product: str) -> bytes:
                                      *[p("Against: " + cite(x), small) for x in cause["contradicting"]], Spacer(1, 5)]))
         if not f["causes"]:
             out.append(p("The evidence is not sufficient to suggest a cause."))
+        if c.get("manual"):  # reports made before manuals existed do not have this
+            quote = ParagraphStyle("q", parent=base, leftIndent=8, borderPadding=(2, 0, 2, 6), spaceAfter=7)
+            out.append(p("What the manual says", h2))
+            for m in c["manual"]:
+                where = f"{m['title']}, {page_name(m['page'], m['label'])}" + (f", {m['section']}" if m["section"] else "")
+                out.append(KeepTogether([p(f"{where} [{m['key']}]", ParagraphStyle("mt", parent=base, fontName="Helvetica-Bold")),
+                                         p(f"Looked up for: {'; '.join(m['reasons'])}", small), p(f"“{m['quote']}”{' Continues on the page.' if m['more'] else ''}", quote)]))
+            out.append(p("Quoted word for word from the manual. It is general advice for this equipment, not a record of what happened.", small))
         out += [p("Unknowns", h2)] + ([p("- " + u) for u in f["unknowns"]] or [p("None recorded.")])
         out += [p("Recommended actions", h2)] + [p(f"{n}. {a['step']} ({a['rationale']})") for n, a in enumerate(f["actions"], 1)]
     if c["impact"]:

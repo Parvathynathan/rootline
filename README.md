@@ -55,6 +55,8 @@ site ── edge gateway ─────┘   validate   rules     group       e
 
 **Live updates** (`api/live.py`) reach open screens about a second after a reading is stored. The server looks at the database once a second per organization being watched, however many screens are open. If the stream drops, screens refresh on a timer and reconnect. A reverse proxy must not buffer `/api/live`.
 
+**Manuals** (`services/manuals.py`) are PDFs that engineers add under **Manuals** and link to devices. When an investigation runs, the device's own manuals are searched for its alarm codes and likely causes, and the report quotes up to four pages word for word, with a link that opens the page and highlights the passage. The search matches words, not meaning, and uses no AI, so nothing leaves the server. If you use an outside AI provider, the quoted passages go to it with the other evidence. A model may use a manual to explain a symptom, but a manual alone never counts as an observed fact or as support for a cause. PDFs are read in a separate process with limits on time and memory. Files are stored in the database, so its backups include them. A reverse proxy must allow request bodies of 50 MB (`client_max_body_size` in nginx).
+
 **What the AI may do.** It receives a bounded JSON document of evidence already collected and measured, and returns a structured answer. It has no tools, database access or route to equipment. Before anything is shown, every claim must cite evidence that exists and every number must match it. Claims that fail are removed, and the count is kept with the investigation. If the model errors, times out or answers badly, the built-in rules write the report and it says so. Log text is passed as quoted data, never as instructions.
 
 ## Use it for real
@@ -97,7 +99,7 @@ Set `TEST_DATABASE_URL` to run the same tests on PostgreSQL. **The tests drop an
 npm install --no-save playwright && npx playwright install chromium && node e2e/flow.cjs
 ```
 
-`node e2e/controls.cjs` clicks through the remaining forms and controls, by role and on a phone-sized screen. `node e2e/early-warning.cjs` follows a slow failure from warning to incident in about eight minutes, and `node e2e/live-insights.cjs` checks live updates, insights and health scores in about three. `e2e/whatsapp.cjs` checks WhatsApp alerts against a stand-in server; its first lines say how to start it.
+`node e2e/controls.cjs` clicks through the remaining forms and controls, by role and on a phone-sized screen. `node e2e/early-warning.cjs` follows a slow failure from warning to incident in about eight minutes, and `node e2e/live-insights.cjs` checks live updates, insights and health scores in about three. `node e2e/manuals.cjs` adds a manual, searches it and checks the quotes in a report in under three minutes. `e2e/whatsapp.cjs` checks WhatsApp alerts against a stand-in server; its first lines say how to start it.
 
 ## Limits to know about
 
@@ -105,6 +107,7 @@ npm install --no-save playwright && npx playwright install chromium && node e2e/
 - **No live language model has been used in testing.** Ollama and OpenAI-compatible providers are tested against stand-in servers, including timeouts and bad answers. The Anthropic provider has not been exercised at all.
 - Early warnings have been measured only on simulated readings. Real equipment is noisier and loads change, so review the past warnings before relying on them. A device with no running signal can give a false one while it warms up.
 - This supplements protective relays, interlocks and safety systems. It does not replace any of them.
+- Scanned manuals, which are only pictures of pages, can be stored but not searched or quoted. The application says so when one is added. Search looks for the words as the manual writes them, so a question in one language does not find an answer in another.
 - WhatsApp has been tested against a stand-in for Meta's server, not a real WhatsApp account. "Sent" means Meta accepted the message. If it later cannot reach the phone, the application does not find out, because Meta reports that only to a server open to the internet. Do not make it the only way to hear about a critical alarm.
 - "Delivered" for email means the mail server accepted it, not that anyone received it.
 - One worker runs at a time. A standby takes over through a PostgreSQL lock. SQLite is for a single process only.

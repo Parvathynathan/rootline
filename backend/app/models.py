@@ -4,7 +4,7 @@ from __future__ import annotations
 import uuid
 from datetime import datetime
 
-from sqlalchemy import (JSON, BigInteger, Boolean, Float, ForeignKey, Index, Integer, String, Text,
+from sqlalchemy import (JSON, BigInteger, Boolean, Float, ForeignKey, Index, Integer, LargeBinary, String, Text,
                         UniqueConstraint)
 from sqlalchemy.orm import Mapped, mapped_column, relationship
 
@@ -327,6 +327,39 @@ class Report(Base):
     created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
     incident: Mapped[Incident] = relationship()
     __table_args__ = (UniqueConstraint("org_id", "ref"),)
+
+
+# ---------------------------------------------------------------- manuals
+class Manual(Base):
+    __tablename__ = "manuals"
+    id: Mapped[str] = pk()
+    org_id: Mapped[str] = org_fk()
+    title: Mapped[str] = mapped_column(String(200))
+    filename: Mapped[str] = mapped_column(String(200))
+    sha256: Mapped[str] = mapped_column(String(64))
+    size: Mapped[int] = mapped_column(Integer)
+    page_count: Mapped[int] = mapped_column(Integer)
+    empty_pages: Mapped[int] = mapped_column(Integer, default=0)  # pictures without text, which search cannot see
+    device_ids: Mapped[list] = mapped_column(JSON, default=list)
+    uploaded_by: Mapped[str] = mapped_column(String(120), default="")
+    data: Mapped[bytes] = mapped_column(LargeBinary, deferred=True)  # the PDF as it was uploaded
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    __table_args__ = (UniqueConstraint("org_id", "sha256"),)
+
+
+class ManualPage(Base):
+    __tablename__ = "manual_pages"
+    id: Mapped[int] = mapped_column(BigId, primary_key=True, autoincrement=True)
+    org_id: Mapped[str] = org_fk()
+    manual_id: Mapped[str] = mapped_column(ForeignKey("manuals.id", ondelete="CASCADE"))
+    page: Mapped[int] = mapped_column(Integer)  # position in the file, from 1
+    label: Mapped[str] = mapped_column(String(20), default="")  # the page number the file declares, such as "3-7"
+    section: Mapped[str] = mapped_column(String(160), default="")  # bookmark carried over from earlier pages
+    headings: Mapped[list] = mapped_column(JSON, default=list)  # bookmarks that start on this page
+    text: Mapped[str] = mapped_column(Text)
+    terms: Mapped[str] = mapped_column(Text)  # searchable words between spaces; empty for a table of contents
+    length: Mapped[int] = mapped_column(Integer)
+    __table_args__ = (UniqueConstraint("manual_id", "page"),)
 
 
 # ---------------------------------------------------------------- notifications
