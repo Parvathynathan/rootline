@@ -6,6 +6,7 @@ import secrets
 from functools import lru_cache
 from pathlib import Path
 
+from pydantic import model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 BACKEND_DIR = Path(__file__).resolve().parent.parent
@@ -16,6 +17,7 @@ class Settings(BaseSettings):
 
     product_name: str = "Rootline"
     environment: str = "development"  # development | production
+    version: str = "development"  # set in the image when a release is built
     data_dir: Path = BACKEND_DIR / ".data"
     database_url: str = ""
 
@@ -29,6 +31,9 @@ class Settings(BaseSettings):
     # Set to false and run `python -m app.worker` to host them separately.
     run_worker: bool = True
     detection_interval_s: float = 2.0
+
+    # Printed by the installer. It opens the page that creates the first administrator, and stops working once one exists.
+    setup_code: str = ""
 
     # Demonstration workspace. When set, the UI offers the simulator's failure scenarios.
     demo_mode: bool = False
@@ -56,6 +61,12 @@ class Settings(BaseSettings):
     whatsapp_api_url: str = "https://graph.facebook.com/v26.0"
 
     frontend_dist: Path = BACKEND_DIR.parent / "frontend" / "dist"
+
+    @model_validator(mode="after")
+    def _keep_demo_apart(self):
+        if self.environment == "production" and (self.demo_mode or self.simulator_control_url):
+            raise ValueError("The demonstration cannot run in production. Remove ROOTLINE_DEMO_MODE and ROOTLINE_SIMULATOR_CONTROL_URL.")
+        return self
 
     @property
     def db_url(self) -> str:

@@ -376,7 +376,7 @@ def audit_log(ctx: Admin, q: str | None = None, limit: Annotated[int, Query(ge=1
 @router.get("/system")
 def system(ctx: Viewer):
     w = status.worker_state(ctx.s)
-    return {"collector": {"alive": w["alive"], "beat_at": z.iso(w["beat_at"]), "started_at": z.iso(w["started_at"])},
+    return {"version": get_settings().version, "collector": {"alive": w["alive"], "beat_at": z.iso(w["beat_at"]), "started_at": z.iso(w["started_at"])},
             "simulator": bool(get_settings().simulator_control_url) and ctx.org.is_demo}
 
 

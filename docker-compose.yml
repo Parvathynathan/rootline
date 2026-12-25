@@ -1,5 +1,5 @@
 # The demonstration on PostgreSQL:  docker compose up --build   then open http://localhost:8000
-# For production, build the `app` stage and set the variables in .env.example. Do not reuse the values here.
+# Never give this to a customer: its passwords are published. Customers get the package that release.sh builds.
 x-demo: &demo
   build: { context: ., target: demo }
   image: rootline-demo

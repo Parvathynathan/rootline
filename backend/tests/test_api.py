@@ -16,7 +16,7 @@ def incident(c):
 
 
 def test_everything_needs_a_session(world):
-    paths = [r for r in app.openapi()["paths"].items() if r[0] not in ("/api/meta", "/api/health", "/api/auth/login", "/api/auth/logout", "/api/ingest")]
+    paths = [r for r in app.openapi()["paths"].items() if r[0] not in ("/api/meta", "/api/setup", "/api/health", "/api/auth/login", "/api/auth/logout", "/api/ingest")]
     c, checked = TestClient(app, headers={"X-Org-Id": world.org}), 0
     for path, ops in paths:
         for method in ops:

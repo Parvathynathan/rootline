@@ -8,8 +8,9 @@ import "./styles.css";
 import { SessionProvider } from "./lib/session";
 import { Loading, Toasts } from "./components/ui";
 import { Shell } from "./components/shell";
-import Landing from "./landing/landing";
 import Login from "./pages/login";
+import Setup from "./pages/setup";
+import { Home } from "./pages/home";
 
 const Overview = lazy(() => import("./pages/overview"));
 const InsightsPage = lazy(() => import("./pages/insights"));
@@ -37,7 +38,8 @@ const client = new QueryClient({ defaultOptions: { queries: { staleTime: 2000, r
 createRoot(document.getElementById("root")!).render(
   <StrictMode><QueryClientProvider client={client}><BrowserRouter>
     <Suspense fallback={<Loading />}><Routes>
-      <Route path="/" element={<Landing />} />
+      <Route path="/" element={<Home />} />
+      <Route path="/setup" element={<Setup />} />
       <Route path="/login" element={<Login />} />
       <Route path="/app" element={<SessionProvider><Shell /></SessionProvider>}>
         <Route index element={<Overview />} />

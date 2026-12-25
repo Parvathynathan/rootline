@@ -1,14 +1,12 @@
-"""Creates workspaces.
+"""Creates the demonstration workspace, fed by the simulator. Customer installations do not contain this file.
 
-    python -m app.seed demo                  the demonstration workspace, fed by the simulator
-    python -m app.seed admin EMAIL "ORG"     an empty organisation with one admin (password read from the terminal)
+    python -m app.seed demo
 
 The demonstration history is not hand-written. Past scenarios are replayed through the same
 ingest, detection, investigation and reporting code the live system uses, with a simulated clock.
 """
 from __future__ import annotations
 
-import getpass
 import json
 import os
 import sys
@@ -25,10 +23,11 @@ from .connectors.base import RawEvent, Sample
 from .db import session_scope, to_ms, utcnow
 from .models import (Alert, DetectionRule, Device, Incident, IncidentActivity, Integration, Investigation, Membership,
                      Notification, NotificationRule, Organization, Report, Site, TelemetrySample, User)
-from .security import hash_password, new_token, token_hash
+from .security import new_token, token_hash
 from .services import incidents, manuals, notify
-from .services.detection import run_detection, validate_params
+from .services.detection import run_detection
 from .services.ingest import ingest
+from .workspace import default_rules, early_warning_notice, make_user
 
 DEMO_PASSWORD = "demo-operations-2026"
 MOTOR = [("winding_temperature", "Winding temperature", "°C", "WindingTemperature", "temperature"), ("vibration", "Vibration", "mm/s", "Vibration", "vibration"),
@@ -42,51 +41,6 @@ APP = [("latency_p95", "Latency p95", "ms", "/latency/p95_ms", "latency"), ("err
 def _m(metric, label, unit, source, role=None):
     out = {"metric": metric, "label": label, "unit": unit, "source": source}
     return {**out, "role": role} if role else out
-
-
-def early_warnings(org_id: str) -> list[DetectionRule]:
-    def r(name, device_type, metric, op, limit, window=600, horizon=3600):
-        return DetectionRule(org_id=org_id, name=name, kind="forecast", severity="warning", device_type=device_type, cooldown_s=600,
-                             params=validate_params("forecast", {"metric": metric, "op": op, "value": limit, "window_s": window, "horizon_s": horizon}))
-    return [r("Winding temperature heading for its limit", "motor", "winding_temperature", ">", 78),
-            r("Motor vibration heading for its limit", "motor", "vibration", ">", 5),
-            r("Pump flow heading for its minimum", "pump", "flow", "<", 75),
-            r("Compressor oil temperature heading for its limit", "compressor", "oil_temperature", ">", 95),
-            r("Host disk filling up", "host", "disk", ">", 92, 21600, 86400)]
-
-
-def early_warning_notice(org_id: str) -> NotificationRule:
-    return NotificationRule(org_id=org_id, name="Early warnings", triggers=["early_warning"], min_severity="warning",
-                            roles=["operator", "engineer", "admin"], channel_ids=[], escalate_roles=[], escalate_channel_ids=[])
-
-
-def default_rules(org_id: str) -> list[DetectionRule]:
-    def r(name, kind, severity, params, device_type=None, opens=False, title="", cooldown=60):
-        return DetectionRule(org_id=org_id, name=name, kind=kind, severity=severity, params=validate_params(kind, params),
-                             device_type=device_type, opens_incident=opens, incident_title=title, cooldown_s=cooldown)
-    return [
-        r("Protective trip", "alarm_pattern", "critical", {"codes": ["*_TRIP", "EMERGENCY_STOP"]}, "motor", True, "{device} stopped on a protective trip"),
-        r("Winding temperature high", "threshold", "warning", {"metric": "winding_temperature", "op": ">", "value": 78, "clear_value": 74, "duration_s": 5}, "motor"),
-        r("Motor vibration high", "threshold", "warning", {"metric": "vibration", "op": ">", "value": 5, "clear_value": 4, "duration_s": 5}, "motor"),
-        r("Pump cavitation alarm", "alarm_pattern", "critical", {"codes": ["CAVITATION"]}, "pump", True, "{device} is cavitating"),
-        r("Pump flow low", "threshold", "high", {"metric": "flow", "op": "<", "value": 75, "clear_value": 85, "duration_s": 8}, "pump", True, "{device} flow is below its minimum"),
-        r("Compressor oil temperature high", "threshold", "high", {"metric": "oil_temperature", "op": ">", "value": 95, "clear_value": 90, "duration_s": 20}, "compressor", True),
-        r("Process killed: out of memory", "alarm_pattern", "critical", {"codes": ["OOM_KILLED"]}, "application", True, "{device} ran out of memory"),
-        r("Repeated application errors", "repeated_error", "high", {"count": 5, "window_s": 300, "min_severity": "error"}, "application", True, "{device} is returning repeated errors"),
-        r("Latency above its baseline", "rate_of_change", "warning", {"metric": "latency_p95", "window_s": 20, "baseline_s": 600, "change_pct": 80, "min_change": 60, "direction": "up"}, "application"),
-        r("Host disk nearly full", "threshold", "high", {"metric": "disk", "op": ">", "value": 92, "clear_value": 90, "duration_s": 60}, "host", True, "{device} disk is nearly full"),
-        *early_warnings(org_id),
-        r("Device stopped reporting", "heartbeat", "high", {}, None, True, "{device} stopped reporting"),
-    ]
-
-
-def _user(s, email, name, password):
-    u = s.scalar(select(User).where(User.email == email))
-    if not u:
-        u = User(email=email, name=name, password_hash=hash_password(password))
-        s.add(u)
-        s.flush()
-    return u
 
 
 def _replay(org_id: str, sid: str, began: datetime, note: dict) -> None:
@@ -188,7 +142,7 @@ def seed_demo(history_hours: float = 24) -> dict:
         other = Organization(name="Northgate Water (demo)", slug="northgate-demo", is_demo=True, settings={})
         s.add_all([org, other])
         s.flush()
-        people = {r: _user(s, f"{r}@demo.example.com", n, DEMO_PASSWORD) for r, n in
+        people = {r: make_user(s, f"{r}@demo.example.com", n, DEMO_PASSWORD) for r, n in
                   (("admin", "Asha Verma"), ("engineer", "Tomás Reyes"), ("operator", "Lena Fischer"), ("viewer", "Sam Okafor"))}
         for r, u in people.items():
             s.add(Membership(org_id=org.id, user_id=u.id, role=r))
@@ -273,26 +227,10 @@ def seed_demo(history_hours: float = 24) -> dict:
     return {"org_id": org_id, "token": token}
 
 
-def create_admin(email: str, org_name: str) -> None:
-    password = os.environ.get("ROOTLINE_ADMIN_PASSWORD") or getpass.getpass("Password (12 characters or more): ")
-    if len(password) < 12:
-        sys.exit("The password must have at least 12 characters.")
-    with session_scope() as s:
-        slug = "".join(c if c.isalnum() else "-" for c in org_name.lower()).strip("-")[:50]
-        org = Organization(name=org_name, slug=slug, settings={})
-        s.add(org)
-        s.flush()
-        u = _user(s, email.lower(), email.split("@")[0], password)
-        s.add_all([Membership(org_id=org.id, user_id=u.id, role="admin"), Site(org_id=org.id, name="Main site"), *default_rules(org.id), early_warning_notice(org.id),
-                   NotificationRule(org_id=org.id, name="High and critical incidents", triggers=["incident_opened", "incident_severity_raised", "report_ready"],
-                                    min_severity="high", roles=["operator", "engineer", "admin"], channel_ids=[], escalate_roles=[], escalate_channel_ids=[])])
-    print(f"Created {org_name} with admin {email}.")
-
-
 if __name__ == "__main__":
-    if sys.argv[1:2] == ["demo"]:
+    if sys.argv[1:] == ["demo"]:
+        if get_settings().environment == "production":
+            sys.exit("This is a production installation. The demonstration needs its own.")
         seed_demo()
-    elif sys.argv[1:2] == ["admin"] and len(sys.argv) == 4:
-        create_admin(sys.argv[2], sys.argv[3])
     else:
         sys.exit(__doc__)

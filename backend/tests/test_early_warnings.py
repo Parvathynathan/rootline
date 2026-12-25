@@ -5,7 +5,7 @@ from sqlalchemy import select
 
 from app.db import session_scope
 from app.models import Alert, DetectionRule, Device, Incident, Notification, NotificationRule
-from app.seed import early_warning_notice
+from app.workspace import early_warning_notice
 from app.services.forecast import about, project
 from simulator.model import value
 

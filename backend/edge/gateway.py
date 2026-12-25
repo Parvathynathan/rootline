@@ -11,6 +11,7 @@ config.json
 {
   "url": "https://platform.example.com",
   "token_env": "GATEWAY_TOKEN",              // or "token_file": "/etc/gateway/token"
+  "ca_file": "/etc/gateway/rootline-certificate.crt",  // only when the platform uses its own certificate
   "buffer": "/var/lib/gateway/buffer.db",
   "interval_s": 10,
   "host": {"device": "HOST-01", "disk_path": "/", "logs": [{"path": "/var/log/app.log"}]},
@@ -26,6 +27,7 @@ import logging
 import os
 import re
 import sqlite3
+import ssl
 import sys
 import uuid
 from datetime import UTC, datetime
@@ -160,9 +162,9 @@ async def read_host(cfg: dict, buffer: Buffer, interval: float) -> None:
         await asyncio.sleep(interval)
 
 
-async def send(url: str, token: str, buffer: Buffer, interval: float) -> None:
+async def send(url: str, token: str, buffer: Buffer, interval: float, ca_file: str = "") -> None:
     delay = interval
-    async with httpx.AsyncClient(timeout=30) as client:
+    async with httpx.AsyncClient(timeout=30, verify=ssl.create_default_context(cafile=ca_file or None)) as client:
         while True:
             item = buffer.next_batch()
             if item is None:
@@ -190,7 +192,7 @@ async def main(path: str) -> None:
     if not token:
         sys.exit("No gateway token found.")
     buffer, interval = Buffer(cfg.get("buffer", "gateway-buffer.db")), float(cfg.get("interval_s", 10))
-    jobs = [send(cfg["url"], token, buffer, min(interval, 5))]
+    jobs = [send(cfg["url"], token, buffer, min(interval, 5), cfg.get("ca_file", ""))]
     if cfg.get("host"):
         jobs.append(read_host(cfg["host"], buffer, interval))
     jobs += [run_source(s, buffer, interval) for s in cfg.get("sources", [])]

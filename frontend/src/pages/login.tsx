@@ -23,6 +23,7 @@ export default function Login() {
   return <main className="login"><div className="stack">
     <Link to="/" className="brand"><img src="/indianmark.png" alt="INDIANMARK" width={75} height={46} /><span>{meta.data?.product ?? "Rootline"}</span></Link>
     <form className="panel" onSubmit={(e) => { e.preventDefault(); go(email, password); }}><div className="body form"><h1>Sign in</h1>
+      {meta.data?.needs_setup && <Note tone="warn">This installation has no administrator yet. Open the setup link that the installer printed. To see it again, run <span className="mono">rootline link</span> on the server.</Note>}
       {err && <Note tone="bad">{err}</Note>}
       <Field label="Email">{(id) => <input id={id} className="input" type="email" autoComplete="username" required value={email} onChange={(e) => setEmail(e.target.value)} />}</Field>
       <Field label="Password">{(id) => <input id={id} className="input" type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} />}</Field>

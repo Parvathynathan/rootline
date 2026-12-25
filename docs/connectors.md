@@ -62,4 +62,14 @@ Create an integration of type *Edge gateway / host agent*, copy its token, and r
 GATEWAY_TOKEN=... python -m edge.gateway config.json
 ```
 
+At a customer's site, install Docker on that machine, load the program from the customer package, and start it. Put `config.json` and, if Rootline uses its own certificate, `rootline-certificate.crt` in one folder, with `"ca_file": "/gateway/rootline-certificate.crt"` and `"buffer": "/gateway/buffer.db"` in the configuration:
+
+```bash
+docker load -i images.tar.gz
+```
+
+```bash
+docker run -d --name rootline-gateway --restart unless-stopped --user 0 -e GATEWAY_TOKEN=... -v "$PWD:/gateway" rootline-app:1.0.0 python -m edge.gateway /gateway/config.json
+```
+
 The configuration format is documented at the top of `backend/edge/gateway.py`. Readings are written to a local file first and removed only after the platform confirms them, so an outage loses nothing until the buffer holds two million records. After that the oldest readings are dropped and events are kept.

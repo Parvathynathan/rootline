@@ -19,13 +19,14 @@ function Loaded({ children }: { children: (s: OrgSettings) => ReactNode }) { con
 const AdminOnly = () => <Note>Only administrators can change these settings.</Note>;
 
 function Organization({ s }: { s: OrgSettings }) {
-  const { can } = useSession(), ok = can("admin");
+  const { can } = useSession(), ok = can("admin"), ver = useApi<{ version: string }>("/system");
   const [f, set] = useState({ auto_investigate: s.auto_investigate, auto_investigate_min_severity: s.auto_investigate_min_severity, retention_telemetry_days: s.retention_telemetry_days, retention_events_days: s.retention_events_days, retention_audit_days: s.retention_audit_days });
   const save = useAction(() => api("/settings", { method: "PUT", body: f }), () => toast("Settings saved"));
   const days = (k: "retention_telemetry_days" | "retention_events_days" | "retention_audit_days", l: string, min: number, hint?: string) => <Field label={l} hint={hint}>{(id) => <input id={id} className="input" type="number" min={min} max={3650} required value={f[k]} onChange={(e) => set({ ...f, [k]: +e.target.value })} />}</Field>;
   return <form className="stack" style={{ maxWidth: 760 }} onSubmit={(e) => { e.preventDefault(); save.mutate(); }}>{!ok && <AdminOnly />}<fieldset disabled={!ok} style={{ border: 0, margin: 0, padding: 0 }} className="stack">
     <Panel title="Investigations" pad><div className="form"><label className="check"><input type="checkbox" checked={f.auto_investigate} onChange={(e) => set({ ...f, auto_investigate: e.target.checked })} />Investigate new incidents automatically</label>{f.auto_investigate && <Field label="For incidents of at least">{(id) => <select id={id} className="select auto" value={f.auto_investigate_min_severity} onChange={(e) => set({ ...f, auto_investigate_min_severity: e.target.value as Severity })}>{SEVS.map((x) => <option key={x} value={x}>{cap(x)}</option>)}</select>}</Field>}</div></Panel>
     <Panel title="Retention" pad><div className="form two">{days("retention_telemetry_days", "Telemetry (days)", 1)}{days("retention_events_days", "Logs and events (days)", 1, "Records attached to an incident are kept with it.")}{days("retention_audit_days", "Audit log (days)", 30)}</div></Panel>
+    {ver.data && <Panel title="Version" pad><p>{ver.data.version}</p></Panel>}
     <Panel title="Access to equipment" pad><p>Every connector is read-only and there is no way to send a command from this platform. Remediation with approvals is not part of this version.</p></Panel>
     {save.error && <Note tone="bad">{save.error.message}</Note>}{ok && <div><button className="btn primary" disabled={save.isPending}>{save.isPending ? "Saving…" : "Save settings"}</button></div>}</fieldset></form>;
 }

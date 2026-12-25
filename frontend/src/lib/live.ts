@@ -22,18 +22,24 @@ export const useConnected = () => useSyncExternalStore(subscribe, () => connecte
 /** Newest readings pushed for a device, or undefined before the first push. */
 export const useLiveValues = (id: string) => useSyncExternalStore(subscribe, () => values[id]);
 
+const SHOWS_DEVICES = /^\/(overview|devices(\?|\/[0-9a-f]{32}$|$))/;
+/** Fetch what the server works out itself, such as each device's status. */
+const refreshDevices = (qc: QueryClient) => qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === currentOrg() && SHOWS_DEVICES.test(String(q.queryKey[1])) });
+
 type Patchable = { id?: string; last_values?: Values; items?: Device[]; fleet?: Device[] };
 function apply(qc: QueryClient, m: Message) {
   if (m.devices && Object.keys(m.devices).length) {
     const seen = m.devices;
     values = { ...values, ...Object.fromEntries(Object.entries(seen).map(([id, d]) => [id, d.values])) };
-    const patch = <T extends Device>(d: T): T => (seen[d.id] ? { ...d, last_values: seen[d.id].values, last_seen_at: seen[d.id].seen } : d);
-    qc.setQueriesData<Patchable>({ predicate: (q) => q.queryKey[0] === currentOrg() && /^\/(overview|devices(\?|\/[0-9a-f]{32}$|$))/.test(String(q.queryKey[1])) }, (old) => {
+    let woke = false; // a device that was silent has spoken, so its status is out of date now
+    const patch = <T extends Device>(d: T): T => { if (!seen[d.id]) return d; woke ||= d.status === "unknown" || d.status === "offline"; return { ...d, last_values: seen[d.id].values, last_seen_at: seen[d.id].seen }; };
+    qc.setQueriesData<Patchable>({ predicate: (q) => q.queryKey[0] === currentOrg() && SHOWS_DEVICES.test(String(q.queryKey[1])) }, (old) => {
       if (!old) return old;
       if (old.fleet) return { ...old, fleet: old.fleet.map(patch) };
       if (old.items) return { ...old, items: old.items.map(patch) };
       return old.last_values ? patch(old as Device) : old;
     });
+    if (woke) refreshDevices(qc);
   }
   for (const t of m.changed ?? []) qc.invalidateQueries({ predicate: (q) => TOPICS[t]?.some((p) => String(q.queryKey[1]).startsWith(p)) ?? false });
 }
@@ -76,7 +82,9 @@ export function useLiveStream(org: string) {
     const visible = () => { if (document.hidden) ctl?.abort(); else { qc.invalidateQueries(); open(); } };
     values = {};
     open();
+    // Every push restarts a query's own refresh timer, so on a busy site those timers never fire. This one always does.
+    const steady = window.setInterval(() => { if (connected && !document.hidden) refreshDevices(qc); }, 10000);
     document.addEventListener("visibilitychange", visible);
-    return () => { stop = true; clearTimeout(retry); clearTimeout(watchdog); ctl?.abort(); down(); document.removeEventListener("visibilitychange", visible); };
+    return () => { stop = true; clearInterval(steady); clearTimeout(retry); clearTimeout(watchdog); ctl?.abort(); down(); document.removeEventListener("visibilitychange", visible); };
   }, [org, qc]);
 }

@@ -1,5 +1,6 @@
 from __future__ import annotations
 
+import hmac
 from datetime import timedelta
 
 from fastapi import APIRouter, HTTPException, Request, Response
@@ -11,6 +12,7 @@ from ..db import utcnow
 from ..models import AuthSession, Membership, Organization, User
 from ..security import DUMMY_HASH, hash_password, new_token, token_hash, verify_password
 from ..services.common import audit
+from ..workspace import MIN_PASSWORD, create_workspace, is_empty, lock_setup
 from .deps import COOKIE, DB, CurrentUser
 
 router = APIRouter(prefix="/api", tags=["auth"])
@@ -23,14 +25,48 @@ class Login(BaseModel):
 
 
 @router.get("/meta")
-def meta():
+def meta(s: DB):
     cfg = get_settings()
-    return {"product": cfg.product_name, "demo_mode": cfg.demo_mode}
+    return {"product": cfg.product_name, "demo_mode": cfg.demo_mode, "needs_setup": bool(cfg.setup_code) and is_empty(s)}
+
+
+class Setup(BaseModel):
+    code: str = Field(max_length=200)
+    organization: str = Field(min_length=2, max_length=120)
+    name: str = Field(min_length=1, max_length=120)
+    email: EmailStr
+    password: str = Field(min_length=MIN_PASSWORD, max_length=200)
+
+
+@router.post("/setup", status_code=201)
+def first_setup(body: Setup, response: Response, s: DB):
+    """Creates the organization and its first administrator, once, for whoever holds the code from the installer."""
+    code = get_settings().setup_code
+    if not code or not hmac.compare_digest(code.encode(), body.code.encode()):
+        raise HTTPException(403, "This setup link is not valid. Run the installer's “link” command to see the right one.")
+    if not body.organization.strip() or not body.name.strip():
+        raise HTTPException(422, "Enter your organization and your name.")
+    lock_setup(s)
+    if not is_empty(s):
+        raise HTTPException(409, "Setup is already finished. Sign in instead.")
+    org, user = create_workspace(s, body.organization, body.email, body.name.strip(), body.password)
+    audit(s, org.id, user, "organization.created", "organization", org.id, org.name)
+    _start_session(s, response, user)
+    s.commit()
+    return {"ok": True}
+
+
+def _start_session(s, response: Response, user: User) -> None:
+    cfg = get_settings()
+    token = new_token()
+    s.add(AuthSession(token_hash=token_hash(token), user_id=user.id, expires_at=utcnow() + timedelta(hours=cfg.session_hours)))
+    response.set_cookie(COOKIE, token, max_age=cfg.session_hours * 3600, httponly=True, samesite="strict",
+                        secure=cfg.cookie_secure or cfg.environment == "production", path="/")
 
 
 @router.post("/auth/login")
 def login(body: Login, response: Response, s: DB):
-    cfg, now = get_settings(), utcnow()
+    now = utcnow()
     user = s.scalar(select(User).where(User.email == body.email.lower()))
     if user and user.locked_until and user.locked_until > now:
         raise HTTPException(429, "Too many failed attempts. Try again in 15 minutes.")
@@ -43,13 +79,10 @@ def login(body: Login, response: Response, s: DB):
             s.commit()
         raise HTTPException(401, "Email or password is incorrect.")
     user.failed_logins, user.locked_until = 0, None
-    token = new_token()
-    s.add(AuthSession(token_hash=token_hash(token), user_id=user.id, expires_at=now + timedelta(hours=cfg.session_hours)))
+    _start_session(s, response, user)
     for m in s.scalars(select(Membership).where(Membership.user_id == user.id)):
         audit(s, m.org_id, user, "auth.signed_in", "user", user.id, user.email)
     s.commit()
-    response.set_cookie(COOKIE, token, max_age=cfg.session_hours * 3600, httponly=True, samesite="strict",
-                        secure=cfg.cookie_secure or cfg.environment == "production", path="/")
     return {"ok": True}
 
 

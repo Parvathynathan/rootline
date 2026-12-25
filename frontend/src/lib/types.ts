@@ -6,7 +6,7 @@ export type Role = "viewer" | "operator" | "engineer" | "admin";
 export interface Page<T> { items: T[]; total: number }
 export interface Org { id: string; name: string; role: Role; is_demo: boolean; notify_min_severity: Severity; notify_muted: boolean }
 export interface Me { id: string; name: string; email: string; organizations: Org[] }
-export interface Meta { product: string; demo_mode: boolean }
+export interface Meta { product: string; demo_mode: boolean; needs_setup: boolean }
 export interface Site { id: string; name: string; location: string; timezone: string; devices: number }
 
 export interface Metric { metric: string; label: string; unit: string; role?: string; source: Record<string, unknown> }

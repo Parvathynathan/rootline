@@ -1,0 +1,29 @@
+# Builds the customer package, tries it out, and publishes it as a GitHub release.
+# Actions > Release > Run workflow. The version comes from the VERSION file: change that first.
+name: Release
+on: { workflow_dispatch: {} }
+permissions: { contents: write }
+concurrency: release
+jobs:
+  package:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with: { python-version: "3.13" }
+      - name: Refuse to replace a published version
+        run: if gh release view "v$(cat VERSION)" >/dev/null 2>&1; then echo "Version $(cat VERSION) is already published. Change the VERSION file."; exit 1; fi
+        env: { GH_TOKEN: "${{ github.token }}" }
+      - name: Unit tests
+        run: |
+          pip install -q -r backend/requirements-dev.txt
+          cd backend && python -m pytest -q
+      - run: ./release.sh
+      - name: Install, update, break, restore and move it (Linux commands)
+        run: sudo e2e/install.sh "release/rootline-$(cat VERSION).zip"
+      - name: The same with the Windows commands
+        run: sudo PWSH="$(command -v pwsh)" e2e/install.sh "release/rootline-$(cat VERSION).zip"
+      - name: Publish
+        run: gh release create "v$(cat VERSION)" release/*.zip release/*.sha256 --title "Rootline $(cat VERSION)" --generate-notes --target "$GITHUB_SHA"
+        env: { GH_TOKEN: "${{ github.token }}" }

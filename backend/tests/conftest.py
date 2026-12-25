@@ -22,7 +22,7 @@ from app.db import Base, engine, session_scope, to_ms, utcnow  # noqa: E402
 from app.main import app  # noqa: E402
 from app.models import Device, Integration, Membership, NotificationRule, Organization, Site, User  # noqa: E402
 from app.security import hash_password, token_hash  # noqa: E402
-from app.seed import default_rules  # noqa: E402
+from app.workspace import default_rules  # noqa: E402
 from app.services.detection import run_detection  # noqa: E402
 from app.services.ingest import ingest  # noqa: E402
 

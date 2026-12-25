@@ -61,16 +61,32 @@ site ── edge gateway ─────┘   validate   rules     group       e
 
 ## Use it for real
 
-1. Copy `.env.example` to `backend/.env` and fill it in. Use PostgreSQL and set `ROOTLINE_SECRET_KEYS`; production refuses to start without it.
-2. Put it behind an HTTPS reverse proxy.
-3. Create the schema and your organization (it asks for a password):
+Customers get a package, not this source. It holds everything as one zip file, needs only Docker, works without internet, and has nothing of the demonstration in it.
 
-```bash
-cd backend && ../.venv/bin/alembic upgrade head && ../.venv/bin/python -m app.seed admin you@example.com "Your company"
-```
+**Build a package.** On GitHub: **Actions > Release > Run workflow**. It builds the version in the `VERSION` file, tries out installing, updating, a failing update, restoring and moving to a new server, and publishes the zip under **Releases**. For the next version, change `VERSION` first. To build on your own computer (Linux or WSL, with Docker and zip): `./release.sh`.
 
-4. Sign in, add an integration, then add devices. For equipment on an isolated network, run the edge gateway on site. **Do not expose controllers to the internet.**
-5. Choose a model under **Settings, AI model**:
+**Install it.** Send the customer the zip. They run `sudo ./install.sh` on Linux or double-click `Install.cmd` on Windows, answer one question, and finish in the browser. `deploy/GUIDE.md` is their guide and is in the package. An update is the same step with a newer package.
+
+| | Demonstration | Customer |
+|---|---|---|
+| Started with | `docker compose up --build` or `./dev.sh` | the installer in the package |
+| Equipment | simulator | their own |
+| Accounts | four published ones | made by the customer, through a link that works once |
+| Address | `http://localhost:8000`, this computer only | HTTPS, on their network |
+| Docker project | the folder's name | `rootline-server`, with its own data |
+
+The two can run on one computer. Production refuses to start in demonstration mode.
+
+**HTTPS** is handled by Caddy. The customer chooses between a certificate Rootline makes for their network, a free public one for a domain name, and their own certificate files.
+
+**Updates** back up first. If the new version does not start, the old version and its data come back by themselves. So a migration may change data freely, but it must finish within ten minutes on a customer's database.
+
+**Without the package**, on your own server: copy `.env.example` to `backend/.env` and fill it in, put it behind an HTTPS proxy that does not buffer `/api/live`, then run `alembic upgrade head` and `python -m app.workspace admin you@example.com "Your company"` in `backend`.
+
+### First steps in a new installation
+
+1. Sign in, add an integration, then add devices. For equipment on an isolated network, run the edge gateway on site. **Do not expose controllers to the internet.**
+2. Choose a model under **Settings, AI model**:
    - **Ollama** or any **OpenAI-compatible server** keeps evidence on your own network.
    - **Anthropic** sends the evidence document to Anthropic's API. Leave the key empty to use the server's own credentials: `ant auth login   # or set ANTHROPIC_API_KEY, ant CLI: https://platform.claude.com/docs/en/cli-sdks-libraries/cli/quickstart`. The default model needs 30-day data retention on your account. Requests opt in to Anthropic's server-side fallback, so a declined request is retried on another Anthropic model.
    - **None** uses the built-in rules only.
@@ -101,6 +117,8 @@ npm install --no-save playwright && npx playwright install chromium && node e2e/
 
 `node e2e/controls.cjs` clicks through the remaining forms and controls, by role and on a phone-sized screen. `node e2e/early-warning.cjs` follows a slow failure from warning to incident in about eight minutes, and `node e2e/live-insights.cjs` checks live updates, insights and health scores in about three. `node e2e/manuals.cjs` adds a manual, searches it and checks the quotes in a report in under three minutes. `e2e/whatsapp.cjs` checks WhatsApp alerts against a stand-in server; its first lines say how to start it.
 
+`sudo e2e/install.sh release/rootline-1.0.0.zip` tests a customer package from first install to moving servers in about five minutes. Add `PWSH=pwsh` for the Windows commands.
+
 ## Limits to know about
 
 - **No physical equipment has been connected yet.** Connectors are tested against real protocol servers, all simulated. Commission each one on site before relying on it.
@@ -116,4 +134,6 @@ npm install --no-save playwright && npx playwright install chromium && node e2e/
 - A webhook's address is checked just before sending, but the check does not pin DNS.
 - Teams are roles; there are no custom groups. Single sign-on, SMS and chat apps are not built. Webhooks can bridge to them.
 - The host agent is tested on Linux only.
+- The Windows installer has been run in PowerShell 7 on Linux, not yet on a Windows computer. Public certificates have not been tried with a real domain name.
+- Packages are for 64-bit Intel and AMD computers. They carry checksums against damage, but are not signed.
 - Remediation is not built. The design rule for it is that each action needs an authorized person's approval, with request, approval, result and verification recorded.

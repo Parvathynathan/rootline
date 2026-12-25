@@ -1,0 +1,54 @@
+# A customer installation. The "rootline" command runs this; settings are in config/rootline.env.
+# It shares nothing with the demonstration (docker-compose.yml at the top of the source).
+name: ${ROOTLINE_PROJECT:-rootline-server}
+x-common: &common
+  restart: unless-stopped
+  pull_policy: never  # everything comes from the package, so the server needs no internet
+  security_opt: ["no-new-privileges:true"]
+  logging: { driver: json-file, options: { max-size: 10m, max-file: "5" } }
+services:
+  db:
+    <<: *common
+    image: rootline-db:@VERSION@
+    environment: { POSTGRES_USER: rootline, POSTGRES_PASSWORD: "${DB_PASSWORD:?run rootline install}", POSTGRES_DB: rootline }
+    volumes: ["db:/var/lib/postgresql/data"]
+    networks: [private]
+    shm_size: 256m
+    stop_grace_period: 1m
+    healthcheck: { test: "pg_isready -U rootline -h 127.0.0.1", interval: 3s, retries: 60 }
+  app:
+    <<: *common
+    image: rootline-app:@VERSION@
+    env_file: [config/rootline.env]
+    environment:
+      ROOTLINE_ENVIRONMENT: production
+      ROOTLINE_DATABASE_URL: postgresql+psycopg://rootline:${DB_PASSWORD}@db/rootline
+    networks: [private, outside]
+    extra_hosts: ["host.docker.internal:host-gateway"]  # reach an AI model on this computer
+    read_only: true
+    tmpfs: [/tmp]
+    cap_drop: [ALL]
+    depends_on: { db: { condition: service_healthy } }
+    healthcheck: { test: "python -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/health', timeout=5)\"", interval: 5s, timeout: 10s, retries: 120 }
+  web:
+    <<: *common
+    image: rootline-web:@VERSION@
+    ports: ["${HTTP_PORT:-80}:80", "${HTTPS_PORT:-443}:443"]
+    volumes: ["./config/Caddyfile:/etc/caddy/Caddyfile:ro,z", "./config/certs:/etc/caddy/certs:ro,z", "web:/data"]
+    networks: [private, outside]
+    depends_on: { app: { condition: service_healthy } }
+    healthcheck: { test: "wget -qO /dev/null http://127.0.0.1:8081/api/health", interval: 5s, timeout: 10s, retries: 30 }
+  backup:
+    <<: *common
+    image: rootline-db:@VERSION@
+    entrypoint: ["sh", "/backup.sh"]
+    command: ["schedule"]
+    environment: { PGHOST: db, PGUSER: rootline, PGPASSWORD: "${DB_PASSWORD}", BACKUP_KEEP: "${BACKUP_KEEP:-14}", RELEASE: "@VERSION@" }
+    volumes: ["./releases/@VERSION@/backup.sh:/backup.sh:ro,z", "${BACKUP_FOLDER:-./backups}:/backups:z", "./config:/config:z", "web:/web"]
+    networks: [private]
+    init: true
+    depends_on: { db: { condition: service_healthy } }
+networks:
+  private: { internal: true }  # the database cannot be reached from, or reach, anything else
+  outside: {}
+volumes: { db: {}, web: {} }
