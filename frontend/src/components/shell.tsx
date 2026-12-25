@@ -1,8 +1,9 @@
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { Activity, Bell, Boxes, FileText, FlaskConical, Gauge, LogOut, Menu, Microscope, Plug, RotateCcw, ScrollText, Search, Settings, Siren, UserRound } from "lucide-react";
+import { Activity, Bell, Boxes, FileText, FlaskConical, Gauge, LogOut, Menu, Microscope, Plug, Radio, RotateCcw, ScrollText, Search, Settings, Siren, UserRound } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, qs, useAction, useApi } from "../lib/api";
+import { useLiveStream } from "../lib/live";
 import { useSession } from "../lib/session";
 import { span } from "../lib/format";
 import type { Delivery, Meta, Overview, Page, Scenario, Site } from "../lib/types";
@@ -10,7 +11,7 @@ import { Ago, Confirm, Dialog, Empty, Loading, Note, Pick, Query, Sev, SevIcon, 
 import { EventDrawer } from "./event-drawer";
 
 const NAV = [
-  ["/app", "Overview", Gauge], ["/app/monitoring", "Monitoring", Activity], ["/app/devices", "Devices & Systems", Boxes], ["/app/integrations", "Integrations", Plug],
+  ["/app", "Overview", Gauge], ["/app/insights", "Live Insights", Radio], ["/app/monitoring", "Monitoring", Activity], ["/app/devices", "Devices & Systems", Boxes], ["/app/integrations", "Integrations", Plug],
   ["/app/events", "Logs & Events", ScrollText], ["/app/incidents", "Incidents", Siren], ["/app/investigations", "AI Investigations", Microscope],
   ["/app/reports", "Reports", FileText], ["/app/notifications", "Notifications", Bell], ["/app/settings", "Settings", Settings],
 ] as const;
@@ -19,6 +20,7 @@ export const useOverview = () => { const { site } = useSession(); return useApi<
 
 export function Shell() {
   const { site, setSite, org, me, setOrg } = useSession();
+  useLiveStream(org.id);
   const loc = useLocation();
   const [nav, setNav] = useState(false);
   const meta = useApi<Meta>("/meta");

@@ -26,7 +26,7 @@ services:
     extra_hosts: ["host.docker.internal:host-gateway"]  # reach a model server on this computer
     volumes: [data:/data]
     depends_on: { db: { condition: service_healthy }, simulator: { condition: service_started } }
-    command: sh -c "alembic upgrade head && python -m app.seed demo && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"
+    command: sh -c "alembic upgrade head && python -m app.seed demo && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 3"
     healthcheck: { test: "python -c \"import urllib.request as u; u.urlopen('http://127.0.0.1:8000/api/meta')\"", interval: 5s, retries: 30 }
   gateway:
     <<: *demo

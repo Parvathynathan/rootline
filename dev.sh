@@ -18,7 +18,7 @@ trap 'kill "${PIDS[@]}" 2>/dev/null || true; wait 2>/dev/null || true' EXIT
 $BIN/python -m simulator.plant & PIDS+=($!)
 $BIN/alembic upgrade head
 $BIN/python -m app.seed demo
-$BIN/uvicorn app.main:app --port "$PORT" --log-level warning & PIDS+=($!)
+$BIN/uvicorn app.main:app --port "$PORT" --log-level warning --timeout-graceful-shutdown 3 & PIDS+=($!)
 until curl -sf "http://127.0.0.1:$PORT/api/meta" >/dev/null; do kill -0 "${PIDS[1]}" || exit 1; sleep 0.5; done
 $BIN/python -m edge.gateway "${ROOTLINE_DATA_DIR:-.data}/demo-gateway.json" & PIDS+=($!)
 echo; echo "Ready: http://localhost:$PORT   Sign in with any demonstration account on the sign-in page."

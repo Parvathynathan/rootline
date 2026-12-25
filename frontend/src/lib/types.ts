@@ -81,6 +81,14 @@ export interface Overview {
   events_by_hour: { ts: string; warning: number; error: number; critical: number }[];
   investigations: Investigation[]; reports: Report[]; deliveries: Delivery[];
 }
+export interface MachineReading { metric: string; label: string; unit: string; value: number | null; unusual: "high" | "low" | null; usual: { low: number; high: number; mid: number } | null; limit: { value: number; op: ">" | "<"; used: number } | null }
+export interface Machine { id: string; external_id: string; name: string; device_type: string; site: string; simulated: boolean; status: DeviceStatus; status_reason: string; stopped: boolean; alerts_paused: boolean; learning: boolean; score: number | null; band: "good" | "watch" | "act" | "unknown"; reasons: { points: number; text: string }[]; readings: MachineReading[] }
+type InsightDevice = { id: string; external_id: string; name: string };
+export interface Insights {
+  generated_at: string; collector_alive: boolean; machines: Machine[]; summary: Record<Machine["band"], number> & { average: number | null };
+  feed: { id: string; kind: string; severity: Severity; text: string; link: string; since: string | null; device: InsightDevice }[];
+  recent: { ts: string; kind: "began" | "ended" | "note"; text: string; link: string; device: InsightDevice }[];
+}
 export interface Telemetry { start: number; end: number; step_ms: number; series: Record<string, [number, number, number, number][]> }
 export interface OrgSettings {
   organization: { id: string; name: string; is_demo: boolean }; auto_investigate: boolean; auto_investigate_min_severity: Severity; retention_telemetry_days: number; retention_events_days: number; retention_audit_days: number;

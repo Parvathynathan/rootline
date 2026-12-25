@@ -12,6 +12,7 @@ import Landing from "./landing/landing";
 import Login from "./pages/login";
 
 const Overview = lazy(() => import("./pages/overview"));
+const InsightsPage = lazy(() => import("./pages/insights"));
 const Monitoring = lazy(() => import("./pages/monitoring"));
 const Devices = lazy(() => import("./pages/devices"));
 const DevicePage = lazy(() => import("./pages/device"));
@@ -38,6 +39,7 @@ createRoot(document.getElementById("root")!).render(
       <Route path="/login" element={<Login />} />
       <Route path="/app" element={<SessionProvider><Shell /></SessionProvider>}>
         <Route index element={<Overview />} />
+        <Route path="insights" element={<InsightsPage />} />
         <Route path="monitoring" element={<Navigate to="live" replace />} />
         <Route path="monitoring/:tab" element={<Monitoring />} />
         <Route path="devices" element={<Devices />} />

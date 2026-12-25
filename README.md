@@ -51,6 +51,10 @@ site ── edge gateway ─────┘   validate   rules     group       e
 
 **Early warnings** (`services/forecast.py`) are rules too, with no AI. They find where a change began, follow it to the limit and give an estimated time. They stay quiet when a reading is steady, is levelling off short of the limit, or belongs to a machine that has just started. Every warning records whether the limit was then reached. They suit changes that take minutes to days. A sudden failure gives no trend to follow, and the normal limits and alarms catch it. A workspace created before this feature gets them from **Monitoring > Detection rules > Add early warnings**.
 
+**Live Insights** (`services/insights.py`) compares each reading with its own usual level over the last 6 hours of running, learned after about an hour, and says what stands out. Health starts at 100 and every point lost is listed with its reason. It only describes; it never raises alerts or incidents. A machine that has run badly for all of those 6 hours looks usual, so fixed limits still matter.
+
+**Live updates** (`api/live.py`) reach open screens about a second after a reading is stored. The server looks at the database once a second per organization being watched, however many screens are open. If the stream drops, screens refresh on a timer and reconnect. A reverse proxy must not buffer `/api/live`.
+
 **What the AI may do.** It receives a bounded JSON document of evidence already collected and measured, and returns a structured answer. It has no tools, database access or route to equipment. Before anything is shown, every claim must cite evidence that exists and every number must match it. Claims that fail are removed, and the count is kept with the investigation. If the model errors, times out or answers badly, the built-in rules write the report and it says so. Log text is passed as quoted data, never as instructions.
 
 ## Use it for real
@@ -91,7 +95,7 @@ Set `TEST_DATABASE_URL` to run the same tests on PostgreSQL. **The tests drop an
 npm install --no-save playwright && npx playwright install chromium && node e2e/flow.cjs
 ```
 
-`node e2e/controls.cjs` clicks through the remaining forms and controls, by role and on a phone-sized screen. `node e2e/early-warning.cjs` follows a slow failure from warning to incident in about eight minutes.
+`node e2e/controls.cjs` clicks through the remaining forms and controls, by role and on a phone-sized screen. `node e2e/early-warning.cjs` follows a slow failure from warning to incident in about eight minutes, and `node e2e/live-insights.cjs` checks live updates, insights and health scores in about three.
 
 ## Limits to know about
 

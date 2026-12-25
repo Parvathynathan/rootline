@@ -15,7 +15,7 @@ RUN useradd --system platform && mkdir /data && chown platform /data
 USER platform
 ENV ROOTLINE_DATA_DIR=/data PYTHONUNBUFFERED=1
 EXPOSE 8000
-CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000"]
+CMD ["sh", "-c", "alembic upgrade head && exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --timeout-graceful-shutdown 3"]
 
 # Adds the simulator's MQTT broker and the gateway's host metrics. Not for production.
 FROM app AS demo

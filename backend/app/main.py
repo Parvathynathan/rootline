@@ -10,7 +10,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from sqlalchemy import text
 from sqlalchemy.exc import OperationalError
 
-from .api import admin, assets, auth, operations
+from .api import admin, assets, auth, live, operations
 from .config import get_settings
 from .db import engine
 from .worker import run_worker
@@ -67,7 +67,7 @@ def health():
     return {"status": "ok"}
 
 
-for r in (auth.router, assets.router, operations.router, admin.router):
+for r in (auth.router, assets.router, operations.router, live.router, admin.router):
     app.include_router(r)
 
 
