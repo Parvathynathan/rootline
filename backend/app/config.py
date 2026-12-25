@@ -52,6 +52,9 @@ class Settings(BaseSettings):
     smtp_from: str = ""
     smtp_starttls: bool = True
 
+    # Meta's WhatsApp Cloud API. Set by whoever runs the server, never by a workspace.
+    whatsapp_api_url: str = "https://graph.facebook.com/v26.0"
+
     frontend_dist: Path = BACKEND_DIR.parent / "frontend" / "dist"
 
     @property

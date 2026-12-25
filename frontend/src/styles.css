@@ -134,6 +134,7 @@ dialog.drawer { margin: 0 0 0 auto; height: 100dvh; max-height: none; width: min
 .segbar { display: flex; gap: 2px; height: 8px; margin: 9px 0 8px; } .segbar i { border-radius: 4px; min-width: 6px; }
 .cols { display: grid; gap: var(--s4); grid-template-columns: minmax(0, 2fr) minmax(0, 1fr); align-items: start; } .cols.even { grid-template-columns: repeat(2, minmax(0, 1fr)); } .cols.side-r { grid-template-columns: minmax(0, 1fr) 320px; }
 .list > li { padding: 10px var(--s4); border-bottom: 1px solid var(--grid); font-size: 13px; } .list > li:last-child { border: 0; }
+.demo .btn { flex: none; }
 /* Live insights */
 .livebadge { display: inline-flex; align-items: center; gap: 6px; padding: 5px 12px; border-radius: 99px; font-size: 13px; font-weight: 600; background: var(--sunken); color: var(--ink-2); }
 .livebadge.on { background: var(--good-soft); color: var(--good); } .livebadge.on svg { animation: pulse 2s ease-in-out infinite; } @keyframes pulse { 50% { opacity: .35; } }

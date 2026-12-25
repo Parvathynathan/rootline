@@ -1,6 +1,7 @@
 """Members, organisation settings, AI configuration, notification routing, audit, demonstration controls."""
 from __future__ import annotations
 
+import re
 from typing import Annotated, Literal
 
 import httpx
@@ -122,7 +123,7 @@ def get_org_settings(ctx: Viewer):
             **{k: v for k, v in cfg.items() if k != "ai"},
             "ai": {"provider": eff.provider, "model": eff.model, "base_url": eff.base_url, "has_key": bool(eff.api_key),
                    "timeout_s": eff.timeout_s, "max_attempts": eff.max_attempts, "source": "organization" if cfg["ai"].get("provider") else "server default"},
-            "email_available": notify.email_available(), "read_only": True}
+            "email_available": notify.email_available(), "whatsapp_template": notify.WHATSAPP_TEMPLATE, "read_only": True}
 
 
 @router.put("/settings")
@@ -166,37 +167,91 @@ def test_ai(ctx: Admin):
 # ---------------------------------------------------------------- notification channels and rules
 class ChannelIn(BaseModel):
     name: str = Field(min_length=1, max_length=120)
-    kind: Literal["webhook", "email"]
+    kind: Literal["webhook", "email", "whatsapp"]
     url: str = Field("", max_length=300)
     signing_secret: str = Field("", max_length=200)
     recipients: list[EmailStr] = Field([], max_length=50)
+    phone_number_id: str = Field("", max_length=40)
+    access_token: str = Field("", max_length=2000)
+    template: str = Field("", max_length=512)
+    language: str = Field("en", max_length=10)
+    numbers: list[str] = Field([], max_length=20)
+    consent: bool = False
 
 
-@router.get("/channels")
-def channels(ctx: Viewer):
-    return [{"id": c.id, "name": c.name, "kind": c.kind, "config": c.config, "signed": bool(c.secret_enc), "enabled": c.enabled}
-            for c in ctx.s.scalars(select(NotificationChannel).where(NotificationChannel.org_id == ctx.org_id).order_by(NotificationChannel.name))]
+def _phone(raw: str) -> str:
+    n = re.sub(r"[\s().-]", "", raw)
+    if not re.fullmatch(r"\+[1-9][0-9]{7,14}", n):
+        raise HTTPException(422, f"“{raw.strip()[:30]}” is not a full phone number. Start with + and the country code, such as +91 98765 43210.")
+    return n
 
 
-@router.post("/channels", status_code=201)
-def add_channel(body: ChannelIn, ctx: Admin):
+def _channel(body: ChannelIn, saved: dict) -> tuple[dict, dict]:
+    """The checked configuration and secrets. Secrets left empty keep their saved values."""
     if body.kind == "webhook":
         try:
             notify.check_webhook_url(body.url)
         except (notify.PermanentError, OSError) as exc:
             raise HTTPException(422, str(exc)) from exc
-        config = {"url": body.url}
-    else:
+        return {"url": body.url}, {"signing_secret": body.signing_secret} if body.signing_secret else saved
+    if body.kind == "email":
         if not notify.email_available():
             raise HTTPException(409, "Email is unavailable until an SMTP server is configured on the server.")
         if not body.recipients:
             raise HTTPException(422, "Add at least one recipient.")
-        config = {"recipients": [str(r) for r in body.recipients]}
-    c = NotificationChannel(org_id=ctx.org_id, name=body.name, kind=body.kind, config=config,
-                            secret_enc=encrypt_json({"signing_secret": body.signing_secret}) if body.signing_secret else None)
+        return {"recipients": [str(r) for r in body.recipients]}, {}
+    if not re.fullmatch(r"[0-9]{5,40}", body.phone_number_id.strip()):
+        raise HTTPException(422, "The phone number ID is the long number Meta shows under API Setup, not the phone number itself.")
+    if not re.fullmatch(r"[a-z0-9_]+", body.template.strip()):
+        raise HTTPException(422, "A template name has only small letters, digits and underscores.")
+    if not re.fullmatch(r"[a-z]{2,3}(_[A-Z]{2,3})?", body.language.strip()):
+        raise HTTPException(422, "The language is a code such as en or en_US.")
+    numbers = list(dict.fromkeys(_phone(n) for n in body.numbers if n.strip()))
+    if not numbers:
+        raise HTTPException(422, "Add at least one phone number.")
+    token = body.access_token.strip()
+    if not (token or saved.get("access_token")):
+        raise HTTPException(422, "Add the access token.")
+    if token and not re.fullmatch(r"[!-~]+", token):
+        raise HTTPException(422, "The access token has spaces or unusual characters in it. Copy it again.")
+    if not body.consent:
+        raise HTTPException(422, "Confirm that these people agreed to get WhatsApp alerts.")
+    return ({"phone_number_id": body.phone_number_id.strip(), "template": body.template.strip(), "language": body.language.strip(),
+             "recipients": numbers}, {"access_token": token} if token else saved)
+
+
+def _config(c: NotificationChannel, ctx: Ctx) -> dict:
+    if c.kind == "whatsapp" and ctx.role != "admin":
+        return {**c.config, "recipients": [notify.mask_phone(n) for n in c.config["recipients"]]}
+    return c.config
+
+
+@router.get("/channels")
+def channels(ctx: Viewer):
+    return [{"id": c.id, "name": c.name, "kind": c.kind, "config": _config(c, ctx), "signed": bool(c.secret_enc), "enabled": c.enabled}
+            for c in ctx.s.scalars(select(NotificationChannel).where(NotificationChannel.org_id == ctx.org_id).order_by(NotificationChannel.name))]
+
+
+@router.post("/channels", status_code=201)
+def add_channel(body: ChannelIn, ctx: Admin):
+    config, secret = _channel(body, {})
+    c = NotificationChannel(org_id=ctx.org_id, name=body.name, kind=body.kind, config=config, secret_enc=encrypt_json(secret) if secret else None)
     ctx.s.add(c)
     ctx.s.flush()
     audit(ctx.s, ctx.org_id, ctx.user, "channel.created", "channel", c.id, c.name)
+    ctx.s.commit()
+    return {"id": c.id}
+
+
+@router.put("/channels/{cid}")
+def edit_channel(cid: str, body: ChannelIn, ctx: Admin):
+    c = ctx.get(NotificationChannel, cid, "Channel")
+    if body.kind != c.kind:
+        raise HTTPException(422, "The type of a channel cannot change. Add a new channel instead.")
+    saved = decrypt_json(c.secret_enc) if c.secret_enc else {}
+    config, secret = _channel(body, saved)
+    audit(ctx.s, ctx.org_id, ctx.user, "channel.updated", "channel", c.id, body.name, {"secret_replaced": bool(secret) and secret != saved})
+    c.name, c.config, c.secret_enc = body.name, config, encrypt_json(secret) if secret else None
     ctx.s.commit()
     return {"id": c.id}
 
@@ -206,12 +261,22 @@ def test_channel(cid: str, ctx: Admin):
     """Sends a real message and reports what the receiver said."""
     c = ctx.get(NotificationChannel, cid, "Channel")
     from ..models import Notification
+    n = Notification(severity="info", title=f"Test from {ctx.org.name}", body="This is a test message.", link="/app/notifications")
+    secret = decrypt_json(c.secret_enc) if c.secret_enc else {}
     try:
         if c.kind == "webhook":
-            detail = notify.deliver_webhook(c.config["url"], decrypt_json(c.secret_enc).get("signing_secret", ""),
-                                            {"trigger": "test", "title": f"Test from {ctx.org.name}"})
+            detail = notify.deliver_webhook(c.config["url"], secret.get("signing_secret", ""), {"trigger": "test", "title": n.title})
+        elif c.kind == "whatsapp":
+            failed = []
+            for to in c.config["recipients"]:
+                try:
+                    notify.deliver_whatsapp(to, c.config, secret.get("access_token", ""), n)
+                except notify.PermanentError as exc:  # may concern this person only, so try the others
+                    failed.append(f"{to}: {exc}")
+            if failed:
+                return {"ok": False, "detail": f"{len(failed)} of {len(c.config['recipients'])} refused. " + " ".join(failed[:3])}
+            detail = f"WhatsApp accepted it for {len(c.config['recipients'])}. Check the phones to be sure it arrived."
         else:
-            n = Notification(severity="info", title=f"Test from {ctx.org.name}", body="This is a test message.", link="/app/notifications")
             detail = "; ".join(notify.deliver_email(r, n) for r in c.config["recipients"])
     except Exception as exc:
         return {"ok": False, "detail": str(exc) or type(exc).__name__}

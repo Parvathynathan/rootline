@@ -3,7 +3,7 @@ from __future__ import annotations
 from ..connectors import CONNECTORS
 from ..db import utcnow
 from ..models import Alert, Delivery, Device, Event, Incident, Integration, Investigation, Report
-from ..services import status
+from ..services import notify, status
 
 
 def iso(dt):
@@ -119,7 +119,7 @@ def report(r: Report, full: bool = False) -> dict:
 
 def delivery(d: Delivery) -> dict:
     n = d.notification
-    return {"id": d.id, "channel": d.channel, "target": d.target, "status": d.status, "attempts": d.attempts, "detail": d.detail,
+    return {"id": d.id, "channel": d.channel, "target": notify.mask_phone(d.target) if d.channel == "whatsapp" else d.target, "status": d.status, "attempts": d.attempts, "detail": d.detail,
             "next_attempt_at": iso(d.next_attempt_at), "delivered_at": iso(d.delivered_at), "read_at": iso(d.read_at),
             "created_at": iso(d.created_at), "notification": {
                 "id": n.id, "trigger": n.trigger, "severity": n.severity, "title": n.title, "body": n.body, "link": n.link,

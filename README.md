@@ -75,6 +75,8 @@ cd backend && ../.venv/bin/alembic upgrade head && ../.venv/bin/python -m app.se
 
 Webhooks carry `X-Timestamp` and `X-Signature-256`, an HMAC-SHA256 of `timestamp.body` with your signing secret.
 
+**WhatsApp alerts** go through Meta's official Cloud API. Under **Notifications > Channels > Add channel > WhatsApp**, open "What you need from Meta first": it lists the account, the template wording to get approved and the token. Then send a test and choose the channel in a routing rule. Meta may charge for each message, so set the rule's severity with care. The server needs outbound HTTPS to `graph.facebook.com` and nothing needs to reach it from outside.
+
 ## Security
 
 - Every connector is read-only. There is no code path that sends a command to equipment.
@@ -95,7 +97,7 @@ Set `TEST_DATABASE_URL` to run the same tests on PostgreSQL. **The tests drop an
 npm install --no-save playwright && npx playwright install chromium && node e2e/flow.cjs
 ```
 
-`node e2e/controls.cjs` clicks through the remaining forms and controls, by role and on a phone-sized screen. `node e2e/early-warning.cjs` follows a slow failure from warning to incident in about eight minutes, and `node e2e/live-insights.cjs` checks live updates, insights and health scores in about three.
+`node e2e/controls.cjs` clicks through the remaining forms and controls, by role and on a phone-sized screen. `node e2e/early-warning.cjs` follows a slow failure from warning to incident in about eight minutes, and `node e2e/live-insights.cjs` checks live updates, insights and health scores in about three. `e2e/whatsapp.cjs` checks WhatsApp alerts against a stand-in server; its first lines say how to start it.
 
 ## Limits to know about
 
@@ -103,6 +105,7 @@ npm install --no-save playwright && npx playwright install chromium && node e2e/
 - **No live language model has been used in testing.** Ollama and OpenAI-compatible providers are tested against stand-in servers, including timeouts and bad answers. The Anthropic provider has not been exercised at all.
 - Early warnings have been measured only on simulated readings. Real equipment is noisier and loads change, so review the past warnings before relying on them. A device with no running signal can give a false one while it warms up.
 - This supplements protective relays, interlocks and safety systems. It does not replace any of them.
+- WhatsApp has been tested against a stand-in for Meta's server, not a real WhatsApp account. "Sent" means Meta accepted the message. If it later cannot reach the phone, the application does not find out, because Meta reports that only to a server open to the internet. Do not make it the only way to hear about a critical alarm.
 - "Delivered" for email means the mail server accepted it, not that anyone received it.
 - One worker runs at a time. A standby takes over through a PostgreSQL lock. SQLite is for a single process only.
 - If the database is unavailable, directly connected readings are held in memory (20,000 records per integration) and lost if the process also restarts. The edge gateway buffers on disk and does not have this gap.

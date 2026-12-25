@@ -556,6 +556,6 @@ def retry_delivery(did: str, ctx: Operator):
     if d.status != "failed" or d.channel == "in_app":
         raise HTTPException(409, "Only a failed external delivery can be retried.")
     d.status, d.next_attempt_at, d.attempts = "pending", utcnow(), 0
-    audit(ctx.s, ctx.org_id, ctx.user, "delivery.retried", "delivery", d.id, d.target)
+    audit(ctx.s, ctx.org_id, ctx.user, "delivery.retried", "delivery", d.id, z.delivery(d)["target"])
     ctx.s.commit()
     return {"ok": True}

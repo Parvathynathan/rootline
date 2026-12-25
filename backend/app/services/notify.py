@@ -91,7 +91,7 @@ def _send(s: Session, incident: Incident | Subject, trigger: str, title: str, bo
         s.add(Delivery(org_id=n.org_id, notification_id=n.id, channel="in_app", user_id=m.user_id, target=m.user.name,
                        status="delivered", attempts=1, delivered_at=now, created_at=now, detail="Stored in inbox"))
     for c in channels:
-        targets = c.config.get("recipients", []) if c.kind == "email" else [c.config.get("url", "")]
+        targets = c.config.get("recipients", []) if c.kind in ("email", "whatsapp") else [c.config.get("url", "")]
         for t in targets:
             s.add(Delivery(org_id=n.org_id, notification_id=n.id, channel=c.kind, channel_id=c.id, target=t,
                            status="pending", next_attempt_at=now, created_at=now))
@@ -193,6 +193,64 @@ def deliver_email(to: str, n: Notification) -> str:
     return "Accepted by SMTP server"  # which is not proof that it reached the mailbox
 
 
+# WhatsApp only lets a business start a conversation with wording Meta approved beforehand. This is that wording;
+# the three placeholders are filled by whatsapp_values(), in this order.
+WHATSAPP_TEMPLATE = ("Machine alert. Severity: {{1}}.\n\n{{2}}\n\nWhat happened: {{3}}\n\n"
+                     "Open the monitoring application to see the evidence and acknowledge this alert.")
+_WA_BUSY = {1, 2, 4, 80007, 130429, 131000, 131016, 131056}  # overloaded or sending too fast: worth another try
+_WA_HELP = {
+    190: "The access token is wrong or has expired. Edit the channel and paste a new one.",
+    10: "The access token may not send WhatsApp messages. It needs the whatsapp_business_messaging permission.",
+    200: "The access token may not send WhatsApp messages. It needs the whatsapp_business_messaging permission.",
+    100: "Meta did not accept the request. Check the phone number ID and that the token can use it.",
+    131030: "This number is not on the test list. Meta's test sender only reaches numbers added in its dashboard.",
+    131042: "Meta reports a payment problem on the WhatsApp Business account.",
+    132000: "The approved template does not have exactly three placeholders. Use the wording shown when adding a channel.",
+    132001: "No approved template has this name and language. Check both, and that Meta has approved it.",
+    132012: "The template's placeholders do not match. Use the wording shown when adding a channel.",
+    132015: "Meta has paused this template.",
+    132016: "Meta has disabled this template.",
+    133010: "The sending phone number is not registered with the WhatsApp Cloud API.",
+}
+
+
+def mask_phone(number: str) -> str:
+    return f"{number[:3]}•••••{number[-4:]}"
+
+
+def whatsapp_values(n: Notification) -> list[str]:
+    """Meta refuses values that are empty or hold line breaks, tabs or long runs of spaces."""
+    def clean(x: str, most: int) -> str:
+        x = " ".join((x or "").split()) or "-"
+        return x if len(x) <= most else x[:most - 1] + "…"
+    return [clean(n.severity.capitalize(), 20), clean(n.title, 240), clean(n.body, 500)]
+
+
+def deliver_whatsapp(to: str, config: dict, token: str, n: Notification) -> str:
+    body = {"messaging_product": "whatsapp", "recipient_type": "individual", "to": to.lstrip("+"), "type": "template",
+            "template": {"name": config["template"], "language": {"code": config["language"]},
+                         "components": [{"type": "body", "parameters": [{"type": "text", "text": v} for v in whatsapp_values(n)]}]}}
+    with httpx.Client(timeout=15, follow_redirects=False) as c:
+        r = c.post(f"{get_settings().whatsapp_api_url.rstrip('/')}/{config['phone_number_id']}/messages", json=body,
+                   headers={"Authorization": f"Bearer {token}"})
+    try:
+        out = r.json()
+        out = out if isinstance(out, dict) else {}
+    except ValueError:
+        out = {}
+    messages = out.get("messages")
+    if 200 <= r.status_code < 300 and messages:
+        if messages[0].get("message_status") == "paused":
+            raise PermanentError("Meta is holding this message because the template is paused.")
+        return f"Accepted by WhatsApp, message {messages[0].get('id', 'without an ID')}"  # not proof that it reached the phone
+    err = out.get("error") if isinstance(out.get("error"), dict) else {}
+    code = err.get("code")
+    said = " ".join(str(err.get("message") or f"HTTP {r.status_code}").split())[:200]
+    if code in _WA_BUSY or err.get("is_transient") or r.status_code == 429 or (r.status_code >= 500 and code not in _WA_HELP):
+        raise OSError(f"WhatsApp is busy: {said}")
+    raise PermanentError(f"{_WA_HELP.get(code, 'WhatsApp refused the message.')} Meta said: {said}")
+
+
 def attempt(s: Session, d: Delivery, now: datetime | None = None) -> None:
     now = now or utcnow()
     d.attempts += 1
@@ -204,6 +262,8 @@ def attempt(s: Session, d: Delivery, now: datetime | None = None) -> None:
             incident = s.get(Incident, d.notification.incident_id) if d.notification.incident_id else None
             d.detail = deliver_webhook(d.target, decrypt_json(channel.secret_enc).get("signing_secret", ""),
                                        payload_for(d.notification, incident))
+        elif d.channel == "whatsapp":
+            d.detail = deliver_whatsapp(d.target, channel.config, decrypt_json(channel.secret_enc).get("access_token", ""), d.notification)
         else:
             d.detail = deliver_email(d.target, d.notification)
         d.status, d.delivered_at, d.next_attempt_at = "delivered", now, None

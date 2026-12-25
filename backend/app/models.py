@@ -335,7 +335,7 @@ class NotificationChannel(Base):
     id: Mapped[str] = pk()
     org_id: Mapped[str] = org_fk()
     name: Mapped[str] = mapped_column(String(120))
-    kind: Mapped[str] = mapped_column(String(20))  # webhook | email
+    kind: Mapped[str] = mapped_column(String(20))  # webhook | email | whatsapp
     config: Mapped[dict] = mapped_column(JSON, default=dict)
     secret_enc: Mapped[str | None] = mapped_column(Text)
     enabled: Mapped[bool] = mapped_column(Boolean, default=True)
@@ -379,7 +379,7 @@ class Delivery(Base):
     id: Mapped[str] = pk()
     org_id: Mapped[str] = org_fk()
     notification_id: Mapped[str] = mapped_column(ForeignKey("notifications.id", ondelete="CASCADE"), index=True)
-    channel: Mapped[str] = mapped_column(String(20))  # in_app | webhook | email
+    channel: Mapped[str] = mapped_column(String(20))  # in_app | webhook | email | whatsapp
     channel_id: Mapped[str | None] = mapped_column(ForeignKey("notification_channels.id", ondelete="SET NULL"))
     user_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"), index=True)
     target: Mapped[str] = mapped_column(String(300))
