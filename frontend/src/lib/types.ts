@@ -97,10 +97,18 @@ export interface Insights {
 export interface Telemetry { start: number; end: number; step_ms: number; series: Record<string, [number, number, number, number][]> }
 export interface OrgSettings {
   whatsapp_template: string;
-  organization: { id: string; name: string; is_demo: boolean }; auto_investigate: boolean; auto_investigate_min_severity: Severity; retention_telemetry_days: number; retention_events_days: number; retention_audit_days: number;
+  organization: { id: string; name: string; is_demo: boolean }; auto_investigate: boolean; auto_investigate_min_severity: Severity; service_remind_urgent_min: number; service_remind_normal_min: number; retention_telemetry_days: number; retention_events_days: number; retention_audit_days: number;
   ai: { provider: string; model: string; base_url: string; has_key: boolean; timeout_s: number; max_attempts: number; source: string }; email_available: boolean;
 }
 export interface NotificationRule { id: string; name: string; triggers: string[]; min_severity: Severity; site_id: string | null; device_id: string | null; incident_kind: string | null; roles: Role[]; channel_ids: string[]; escalate_after_min: number | null; escalate_roles: Role[]; escalate_channel_ids: string[]; enabled: boolean }
 export interface Channel { id: string; name: string; kind: "webhook" | "email" | "whatsapp"; config: { url?: string; recipients?: string[]; phone_number_id?: string; template?: string; language?: string }; signed: boolean; enabled: boolean }
+export type RequestStatus = "new" | "in_progress" | "waiting" | "solved" | "closed";
+type Person = { id: string; name: string };
+export interface ServiceRequest {
+  id: string; ref: string; title: string; kind: "question" | "issue"; urgent: boolean; status: RequestStatus; opened_by: Person; assignee: Person | null; device: { id: string; external_id: string; name: string } | null;
+  created_at: string; last_activity_at: string; awaiting_since: string | null; solved_at: string | null; closed_at: string | null; solution: string;
+}
+export interface ServiceMessage { id: number; ts: string; kind: "message" | "photo" | "event"; author_id: string | null; author: string; from_team: boolean; text: string }
+export interface ServiceRequestDetail extends ServiceRequest { incident: { id: string; ref: string; title: string; status: string } | null; on_team: boolean; messages: ServiceMessage[] }
 export interface Member { id: string; user_id: string; name: string; email: string; role: Role; is_active: boolean }
 export interface Scenario { id: string; title: string; device: string; summary: string; failure_after_s: number; duration_s: number; running: boolean; elapsed_s: number | null }

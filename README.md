@@ -93,6 +93,8 @@ The two can run on one computer. Production refuses to start in demonstration mo
 
 Webhooks carry `X-Timestamp` and `X-Signature-256`, an HMAC-SHA256 of `timestamp.body` with your signing secret.
 
+**Service Desk** (`services/service.py`) is where operators ask the customer's own engineers and administrators for help. **Ask for help** is on every page and fills in the machine or incident on screen. Every engineer and administrator is notified in the app, whatever the routing rules say; add the "Someone asks for help" trigger to a rule to also reach WhatsApp, email or a webhook. Each request has its own chat, an owner, and an end: the team marks it solved and says what fixed it, the operator confirms or reopens it. Unanswered requests are reminded up to three times, after 5 minutes when urgent and 30 otherwise (**Settings > Organization**). Everyone in the organization can read every request. Photos are decoded in a separate process and stored as new JPEG files without the phone's hidden data, such as location. Conversations are kept until someone deletes them from the database, are included in backups, and are never sent to an AI model.
+
 **WhatsApp alerts** go through Meta's official Cloud API. Under **Notifications > Channels > Add channel > WhatsApp**, open "What you need from Meta first": it lists the account, the template wording to get approved and the token. Then send a test and choose the channel in a routing rule. Meta may charge for each message, so set the rule's severity with care. The server needs outbound HTTPS to `graph.facebook.com` and nothing needs to reach it from outside.
 
 ## Security
@@ -115,7 +117,7 @@ Set `TEST_DATABASE_URL` to run the same tests on PostgreSQL. **The tests drop an
 npm install --no-save playwright && npx playwright install chromium && node e2e/flow.cjs
 ```
 
-`node e2e/controls.cjs` clicks through the remaining forms and controls, by role and on a phone-sized screen. `node e2e/early-warning.cjs` follows a slow failure from warning to incident in about eight minutes, and `node e2e/live-insights.cjs` checks live updates, insights and health scores in about three. `node e2e/manuals.cjs` adds a manual, searches it and checks the quotes in a report in under three minutes. `e2e/whatsapp.cjs` checks WhatsApp alerts against a stand-in server; its first lines say how to start it.
+`node e2e/controls.cjs` clicks through the remaining forms and controls, by role and on a phone-sized screen. `node e2e/early-warning.cjs` follows a slow failure from warning to incident in about eight minutes, and `node e2e/live-insights.cjs` checks live updates, insights and health scores in about three. `node e2e/manuals.cjs` adds a manual, searches it and checks the quotes in a report in under three minutes. `node e2e/service-desk.cjs` takes a help request from question to confirmed fix with four people signed in, in about half a minute. `e2e/whatsapp.cjs` checks WhatsApp alerts against a stand-in server; its first lines say how to start it.
 
 `sudo e2e/install.sh release/rootline-1.0.0.zip` tests a customer package from first install to moving servers in about five minutes. Add `PWSH=pwsh` for the Windows commands.
 

@@ -33,6 +33,8 @@ TRIGGERS = {
     "incident_acknowledged": "Incident acknowledged",
     "incident_resolved": "Incident resolved",
     "early_warning": "Early warning: a reading is heading for its limit",
+    "service_request": "Someone asks for help on the Service Desk",
+    "service_reminder": "A help request is still unanswered",
 }
 BACKOFF_S = [30, 120, 600, 1800]  # after attempts 1 to 4; the fifth failure is final
 MAX_ATTEMPTS = len(BACKOFF_S) + 1
@@ -45,19 +47,19 @@ class PermanentError(Exception):
 def _matches(rule: NotificationRule, incident: Incident | Subject, trigger: str | None) -> bool:
     return (rule.enabled and (trigger is None or trigger in rule.triggers)
             and SEV_RANK[incident.severity] >= SEV_RANK[rule.min_severity]
-            and (not rule.site_id or rule.site_id == incident.device.site_id)
+            and (not rule.site_id or (incident.device and rule.site_id == incident.device.site_id))
             and (not rule.device_id or rule.device_id == incident.device_id)
             and (not rule.incident_kind or rule.incident_kind == incident.kind))
 
 
 @dataclass
 class Subject:
-    """What a notification is about when there is no incident yet. Has the incident fields that routing reads."""
+    """What a notification is about when there is no incident. Has the incident fields that routing reads."""
     org_id: str
     severity: str
     kind: str
-    device_id: str
-    device: Device
+    device_id: str | None
+    device: Device | None
     id: None = None
     owner_id: None = None
 
@@ -74,8 +76,15 @@ def _send(s: Session, incident: Incident | Subject, trigger: str, title: str, bo
     if incident.owner_id:
         members += [m for m in s.scalars(select(Membership).where(
             Membership.org_id == incident.org_id, Membership.user_id == incident.owner_id)) if m not in members]
-    members = [m for m in members if m.user.is_active and not m.notify_muted
-               and SEV_RANK[incident.severity] >= SEV_RANK[m.notify_min_severity]]
+    return _store(s, incident, trigger, title, body, rule_name, [m for m in members if wants(m, incident.severity)], channel_ids, now, link)
+
+
+def wants(m: Membership, severity: str) -> bool:
+    return m.user.is_active and not m.notify_muted and SEV_RANK[severity] >= SEV_RANK[m.notify_min_severity]
+
+
+def _store(s: Session, incident: Incident | Subject, trigger: str, title: str, body: str, rule_name: str, members: list[Membership],
+           channel_ids: set[str], now: datetime, link: str) -> Notification | None:
     channels = [c for c in s.scalars(select(NotificationChannel).where(
         NotificationChannel.org_id == incident.org_id, NotificationChannel.enabled.is_(True)))
         if c.id in channel_ids]
@@ -106,6 +115,16 @@ def emit(s: Session, org_id: str, trigger: str, *, incident: Incident | Subject,
         return None
     return _send(s, incident, trigger, title, body, ", ".join(r.name for r in rules),
                  {x for r in rules for x in r.roles}, {x for r in rules for x in r.channel_ids}, now or utcnow(), link)
+
+
+def emit_to(s: Session, trigger: str, *, subject: Subject, members: list[Membership], title: str, body: str, link: str, now: datetime) -> Notification | None:
+    """Tells these people whatever the rules say. Rules can add roles and outside channels."""
+    rules = [r for r in s.scalars(select(NotificationRule).where(NotificationRule.org_id == subject.org_id)) if _matches(r, subject, trigger)]
+    roles, have = {x for r in rules for x in r.roles}, {m.id for m in members}
+    if roles:
+        members = members + [m for m in s.scalars(select(Membership).where(Membership.org_id == subject.org_id, Membership.role.in_(roles)))
+                             if m.id not in have and wants(m, subject.severity)]
+    return _store(s, subject, trigger, title, body, ", ".join(r.name for r in rules), members, {x for r in rules for x in r.channel_ids}, now, link)
 
 
 def run_escalations(s: Session, now: datetime | None = None) -> int:

@@ -362,6 +362,58 @@ class ManualPage(Base):
     __table_args__ = (UniqueConstraint("manual_id", "page"),)
 
 
+# ---------------------------------------------------------------- service desk
+class ServiceRequest(Base):
+    """A question or issue someone on the floor put to the engineers and administrators, with its own conversation."""
+
+    __tablename__ = "service_requests"
+    id: Mapped[str] = pk()
+    org_id: Mapped[str] = org_fk()
+    ref: Mapped[str] = mapped_column(String(20))
+    title: Mapped[str] = mapped_column(String(160))
+    kind: Mapped[str] = mapped_column(String(12))  # question | issue
+    urgent: Mapped[bool] = mapped_column(Boolean, default=False)
+    status: Mapped[str] = mapped_column(String(12), default="new")  # new | in_progress | waiting | solved | closed
+    device_id: Mapped[str | None] = mapped_column(ForeignKey("devices.id", ondelete="SET NULL"), index=True)
+    incident_id: Mapped[str | None] = mapped_column(ForeignKey("incidents.id", ondelete="SET NULL"))
+    opened_by: Mapped[str] = mapped_column(ForeignKey("users.id", ondelete="CASCADE"))
+    assignee_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    solution: Mapped[str] = mapped_column(Text, default="")
+    solved_by: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    created_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    last_activity_at: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    solved_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    closed_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    # Since when the person has been waiting for the team, and how often the team was reminded of it.
+    awaiting_since: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    reminded_at: Mapped[datetime | None] = mapped_column(UTCDateTime)
+    reminders: Mapped[int] = mapped_column(Integer, default=0)
+    device: Mapped[Device | None] = relationship()
+    opener: Mapped[User] = relationship(foreign_keys=[opened_by])
+    assignee: Mapped[User | None] = relationship(foreign_keys=[assignee_id])
+    __table_args__ = (UniqueConstraint("org_id", "ref"), Index("ix_service_requests_org_status", "org_id", "status"))
+
+
+class ServiceMessage(Base):
+    __tablename__ = "service_messages"
+    id: Mapped[int] = mapped_column(BigId, primary_key=True, autoincrement=True)
+    org_id: Mapped[str] = org_fk()
+    request_id: Mapped[str] = mapped_column(ForeignKey("service_requests.id", ondelete="CASCADE"), index=True)
+    ts: Mapped[datetime] = mapped_column(UTCDateTime, default=utcnow)
+    kind: Mapped[str] = mapped_column(String(10))  # message | photo | event
+    author_id: Mapped[str | None] = mapped_column(ForeignKey("users.id", ondelete="SET NULL"))
+    author: Mapped[str] = mapped_column(String(120), default="System")
+    from_team: Mapped[bool] = mapped_column(Boolean, default=False)
+    text: Mapped[str] = mapped_column(Text, default="")
+
+
+class ServicePhoto(Base):
+    __tablename__ = "service_photos"
+    message_id: Mapped[int] = mapped_column(BigId, ForeignKey("service_messages.id", ondelete="CASCADE"), primary_key=True)
+    org_id: Mapped[str] = org_fk()
+    data: Mapped[bytes] = mapped_column(LargeBinary)  # always a JPEG made by imagetool, never the uploaded file
+
+
 # ---------------------------------------------------------------- notifications
 class NotificationChannel(Base):
     __tablename__ = "notification_channels"

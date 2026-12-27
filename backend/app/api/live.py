@@ -12,7 +12,7 @@ from fastapi.responses import StreamingResponse
 from sqlalchemy import func, select
 
 from ..db import session_scope, to_ms, utcnow
-from ..models import Alert, Delivery, Device, Incident, Investigation, TelemetrySample
+from ..models import Alert, Delivery, Device, Incident, Investigation, ServiceRequest, TelemetrySample
 from ..services import insights
 from .deps import Viewer, get_ctx, get_user
 
@@ -35,6 +35,7 @@ def snapshot(org_id: str) -> tuple[dict, dict]:
                              func.max(Incident.resolved_at), where=Incident.org_id == org_id),
             "notifications": one(func.count(), func.max(Delivery.created_at), func.max(Delivery.delivered_at), func.max(Delivery.read_at),
                                  where=Delivery.org_id == org_id),
+            "service": one(func.count(), func.max(ServiceRequest.last_activity_at), where=ServiceRequest.org_id == org_id),
             "investigations": tuple(sorted((i, st) for i, st in s.execute(select(Investigation.id, Investigation.status).where(
                 Investigation.org_id == org_id).order_by(Investigation.created_at.desc()).limit(20)))),
         }

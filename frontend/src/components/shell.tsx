@@ -1,5 +1,5 @@
 import { Component, Suspense, useEffect, useRef, useState, type ReactNode } from "react";
-import { Activity, Bell, BookOpen, Boxes, FileText, FlaskConical, Gauge, LogOut, Menu, Microscope, Plug, Radio, RotateCcw, ScrollText, Search, Settings, Siren, UserRound } from "lucide-react";
+import { Activity, Bell, BookOpen, Boxes, FileText, FlaskConical, Gauge, LifeBuoy, LogOut, Menu, Microscope, Plug, Radio, RotateCcw, ScrollText, Search, Settings, Siren, UserRound } from "lucide-react";
 import { Link, NavLink, Outlet, useLocation, useNavigate } from "react-router";
 import { useQueryClient } from "@tanstack/react-query";
 import { api, qs, useAction, useApi } from "../lib/api";
@@ -9,11 +9,12 @@ import { span } from "../lib/format";
 import type { Delivery, Meta, Overview, Page, Scenario, Site } from "../lib/types";
 import { Ago, Confirm, Dialog, Empty, Loading, Note, Pick, Query, Sev, SevIcon, toast } from "./ui";
 import { EventDrawer } from "./event-drawer";
+import { AskForHelp } from "./ask-help";
 
 const NAV = [
   ["/app", "Overview", Gauge], ["/app/insights", "Live Insights", Radio], ["/app/monitoring", "Monitoring", Activity], ["/app/devices", "Devices & Systems", Boxes], ["/app/integrations", "Integrations", Plug],
   ["/app/events", "Logs & Events", ScrollText], ["/app/incidents", "Incidents", Siren], ["/app/investigations", "AI Investigations", Microscope],
-  ["/app/reports", "Reports", FileText], ["/app/manuals", "Manuals", BookOpen], ["/app/notifications", "Notifications", Bell], ["/app/settings", "Settings", Settings],
+  ["/app/reports", "Reports", FileText], ["/app/manuals", "Manuals", BookOpen], ["/app/service", "Service Desk", LifeBuoy], ["/app/notifications", "Notifications", Bell], ["/app/settings", "Settings", Settings],
 ] as const;
 
 export const useOverview = () => { const { site } = useSession(); return useApi<Overview>(`/overview${qs({ site_id: site })}`, { every: 5000 }); };
@@ -27,6 +28,7 @@ export function Shell() {
   const sites = useApi<Site[]>("/sites");
   const sys = useApi<{ collector: { alive: boolean; beat_at: string | null }; simulator: boolean }>("/system", { every: 10000 });
   const open = useApi<Page<unknown>>(`/incidents${qs({ status: "open", site_id: site, limit: 1 })}`, { every: 5000 });
+  const help = useApi<{ attention: number }>("/service/summary", { every: 10000 });
   useEffect(() => { setNav(false); }, [loc.pathname]);
   useEffect(() => { if (!nav) return; const k = (e: KeyboardEvent) => e.key === "Escape" && setNav(false); addEventListener("keydown", k); return () => removeEventListener("keydown", k); }, [nav]);
 
@@ -35,7 +37,8 @@ export function Shell() {
     <div className={`side ${nav ? "open" : ""}`} id="side" onClick={(e) => e.target === e.currentTarget && setNav(false)}>
       <Link to="/" className="brand"><img src="/indianmark.png" alt="INDIANMARK" width={75} height={46} /><span>{meta.data?.product ?? "Rootline"}</span></Link>
       <nav aria-label="Main">{NAV.map(([to, label, Icon]) => <NavLink key={to} to={to} end={to === "/app"}><Icon size={16} aria-hidden />{label}
-        {label === "Incidents" && !!open.data?.total && <span className="count bad" title={`${open.data.total} not acknowledged`}>{open.data.total}</span>}</NavLink>)}</nav>
+        {label === "Incidents" && !!open.data?.total && <span className="count bad" title={`${open.data.total} not acknowledged`}>{open.data.total}</span>}
+        {label === "Service Desk" && !!help.data?.attention && <span className="count bad" title={`${help.data.attention} need you`}>{help.data.attention}</span>}</NavLink>)}</nav>
       <div className="foot">
         {me.organizations.length > 1 ? <select className="select" aria-label="Organization" value={org.id} onChange={(e) => setOrg(e.target.value)}>{me.organizations.map((o) => <option key={o.id} value={o.id}>{o.name}</option>)}</select> : <strong>{org.name}</strong>}
         <span>Read-only access to equipment</span>
@@ -45,7 +48,7 @@ export function Shell() {
       <div className="bar">
         <button className="btn ghost icon menu-btn" aria-label={nav ? "Close menu" : "Open menu"} aria-expanded={nav} aria-controls="side" onClick={(e) => { e.stopPropagation(); setNav(!nav); }}><Menu size={18} /></button>
         <Pick label="Site" value={site} onChange={setSite} options={[["", "All sites"], ...(sites.data ?? []).map((s) => [s.id, s.name] as [string, string])]} />
-        <GlobalSearch /><div className="grow" /><Inbox /><Profile />
+        <GlobalSearch /><div className="grow" /><AskForHelp /><Inbox /><Profile />
       </div>
       {org.is_demo && <DemoBar simulator={!!sys.data?.simulator} />}
       {sys.data && !sys.data.collector.alive && <div style={{ padding: "10px 24px 0" }}><Note tone="bad"><b>Collection has stopped.</b> The background worker last reported <Ago t={sys.data.collector.beat_at} never="never" />. Statuses and readings below may be out of date, and no new incidents will be detected until it restarts.</Note></div>}

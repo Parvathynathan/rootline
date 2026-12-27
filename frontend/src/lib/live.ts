@@ -12,6 +12,7 @@ const TOPICS: Record<string, string[]> = {
   incidents: ["/incidents", "/overview", "/insights", "/devices/"],
   investigations: ["/investigations", "/incidents/", "/reports", "/overview"],
   notifications: ["/notifications"],
+  service: ["/service"],
 };
 
 let connected = false, values: Record<string, Values> = {};

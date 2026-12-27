@@ -105,6 +105,8 @@ class OrgSettings(BaseModel):
     retention_telemetry_days: int = Field(ge=1, le=3650)
     retention_events_days: int = Field(ge=1, le=3650)
     retention_audit_days: int = Field(ge=30, le=3650)
+    service_remind_urgent_min: int = Field(5, ge=1, le=1440)
+    service_remind_normal_min: int = Field(30, ge=1, le=1440)
 
 
 class AISettings(BaseModel):

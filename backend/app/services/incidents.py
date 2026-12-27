@@ -21,6 +21,8 @@ DEFAULT_ORG_SETTINGS = {
     "retention_telemetry_days": 90,
     "retention_events_days": 180,
     "retention_audit_days": 730,
+    "service_remind_urgent_min": 5,
+    "service_remind_normal_min": 30,
     "ai": {},
 }
 

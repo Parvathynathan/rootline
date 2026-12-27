@@ -16,16 +16,16 @@ const SHAPE: Record<string, ReactNode> = {
 export function SevIcon({ s, size = 11 }: { s: string; size?: number }) {
   return <svg width={size} height={size} viewBox="0 0 12 12" fill="currentColor" aria-hidden>{SHAPE[s] ?? SHAPE.info}</svg>;
 }
-export const Sev = ({ s, solid }: { s: string; solid?: boolean }) => <span className={`sev ${s} ${solid ? "solid" : ""}`}><SevIcon s={s} />{cap(s)}</span>;
+export const Sev = ({ s, solid, label }: { s: string; solid?: boolean; label?: string }) => <span className={`sev ${s} ${solid ? "solid" : ""}`}><SevIcon s={s} />{label ?? cap(s)}</span>;
 
-const FILLED = new Set(["online", "connected", "delivered", "completed", "acknowledged"]);
+const FILLED = new Set(["online", "connected", "delivered", "completed", "acknowledged", "in_progress"]);
 export function Status({ s, label }: { s: string; label?: string }) {
   return <span className={`st ${s}`}>
     <svg width="10" height="10" viewBox="0 0 10 10" aria-hidden>
       {FILLED.has(s) ? <circle cx="5" cy="5" r="4" fill="currentColor" />
         : ["offline", "error", "failed"].includes(s) ? <path d="M1.5 1.5l7 7M8.5 1.5l-7 7" stroke="currentColor" strokeWidth="2.2" />
           : ["degraded", "retrying"].includes(s) ? <><circle cx="5" cy="5" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.8" /><path d="M5 1.5a3.5 3.5 0 0 1 0 7z" fill="currentColor" /></>
-            : s === "resolved" ? <path d="M1 5l3 3 5-6" fill="none" stroke="currentColor" strokeWidth="2" />
+            : ["resolved", "solved", "closed"].includes(s) ? <path d="M1 5l3 3 5-6" fill="none" stroke="currentColor" strokeWidth="2" />
               : <circle cx="5" cy="5" r="3.5" fill="none" stroke="currentColor" strokeWidth="1.8" />}
     </svg>{label ?? cap(s)}</span>;
 }

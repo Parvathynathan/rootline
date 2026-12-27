@@ -6,7 +6,7 @@ import type { Manual, ManualQuote } from "./types";
 export const pageName = (m: { page: number; label: string }) => `page ${m.page}${m.label && m.label !== String(m.page) ? ` (printed ${m.label})` : ""}`;
 export const pageLink = (m: Pick<ManualQuote, "manual_id" | "page" | "quote">) => `/app/manuals/${m.manual_id}${qs({ page: m.page, mark: m.quote })}`;
 
-async function raw(path: string, init: RequestInit = {}): Promise<Response> {
+export async function raw(path: string, init: RequestInit = {}): Promise<Response> {
   let r: Response;
   try { r = await fetch(`/api${path}`, { ...init, headers: { "X-Org-Id": currentOrg(), ...init.headers } }); } catch { throw new ApiError(0, "Cannot reach the server. Check your connection and try again."); }
   if (!r.ok) throw new ApiError(r.status, await r.json().then((d) => (typeof d.detail === "string" ? d.detail : ""), () => "") || `The server returned an error (${r.status}).`);
@@ -21,9 +21,8 @@ export async function downloadManual(m: { id: string; filename: string }) {
 }
 
 /** Pictures need the organization header, so they are fetched and shown as data. */
-export function usePageImage(id: string, page: number, mark: string) {
-  return useQuery<string, ApiError>({ queryKey: [currentOrg(), "manual-page", id, page, mark], staleTime: Infinity, gcTime: 120000, retry: false, queryFn: async () => {
-    const blob = await (await raw(`/manuals/${id}/pages/${page}/image${qs({ mark: mark.slice(0, 600) })}`)).blob();
-    return new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(new Error("The page picture could not be read.")); f.readAsDataURL(blob); });
-  } });
+export function usePicture(path: string) {
+  return useQuery<string, ApiError>({ queryKey: [currentOrg(), "picture", path], staleTime: Infinity, gcTime: 120000, retry: false, queryFn: async () => asDataUrl(await (await raw(path)).blob()) });
 }
+export const usePageImage = (id: string, page: number, mark: string) => usePicture(`/manuals/${id}/pages/${page}/image${qs({ mark: mark.slice(0, 600) })}`);
+export const asDataUrl = (blob: Blob) => new Promise<string>((ok, no) => { const f = new FileReader(); f.onload = () => ok(String(f.result)); f.onerror = () => no(new Error("The picture could not be read.")); f.readAsDataURL(blob); });

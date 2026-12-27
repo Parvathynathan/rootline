@@ -22,6 +22,7 @@ from .services.collector import supervise
 from .services.detection import run_detection
 from .services.incidents import org_settings
 from .services.notify import run_deliveries, run_escalations
+from .services.service import run_service_desk
 
 log = logging.getLogger("rootline.worker")
 LOCK_KEY = 7_281_104
@@ -57,6 +58,8 @@ class Detector:
 def escalate_and_deliver() -> None:
     with session_scope() as s:
         run_escalations(s)
+    with session_scope() as s:
+        run_service_desk(s)
     with session_scope() as s:
         run_deliveries(s)
 
